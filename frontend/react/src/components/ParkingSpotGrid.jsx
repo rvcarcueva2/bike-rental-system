@@ -17,11 +17,6 @@ const parkingSpots = [
 ];
 
 export default function ParkingSpotGrid() {
-    const available = parkingSpots.filter(
-        (spot) => spot.status === "available"
-    ).length;
-
-    const occupied = parkingSpots.length - available;
 
     return (
         <section className="rounded-xl border border-slate-200/60 bg-white shadow-sm">
@@ -38,12 +33,12 @@ export default function ParkingSpotGrid() {
                 <div className="flex items-center gap-4 text-xs">
           <span className="flex items-center gap-2">
             <span className="size-2 rounded-full bg-lime-500" />
-            Available ({available})
+            Available
           </span>
 
                     <span className="flex items-center gap-2">
             <span className="size-2 rounded-full bg-gray-500" />
-            Occupied ({occupied})
+            Occupied
           </span>
                 </div>
             </div>

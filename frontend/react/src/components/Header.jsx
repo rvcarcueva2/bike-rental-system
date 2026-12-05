@@ -23,7 +23,7 @@ export default function Header({ title }) {
     }, []);
 
     return (
-        <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200/60 bg-white/80 px-8 backdrop-blur-xl">
+        <header className=" top-0 z-30 flex h-20 items-center justify-between   bg-white/80 px-8 backdrop-blur-xl ">
             <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">
                     {title}
