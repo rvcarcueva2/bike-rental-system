@@ -84,8 +84,8 @@ const statusOptions = [
     {value: "MAINTENANCE", label: "Maintenance", dot: "bg-amber-500"},
 ];
 
-export default function BikesPage({}) {
-    const [bikes] = useState(initialBikes);
+export default function BikesPage() {
+    const [bikes, setBikes] = useState(initialBikes);
     const [categories] = useState(initialCategories);
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("ALL");
@@ -98,7 +98,7 @@ export default function BikesPage({}) {
         setBikes((prev) => {
             const nextId =
                 prev.length > 0 ? Math.max(...prev.map((b) => Number(b.id) || 0)) + 1 : 1;
-            return [...prev, {id: nextId, ...newBikeData}];
+            return [{id: nextId, ...newBikeData}, ...prev];
         });
     };
 

@@ -24,12 +24,6 @@ const statusBadgeConfig = {
 export default function PaymentTable({ payments = [], onEditPayment }) {
     return (
         <div className="rounded-xl border border-slate-200 bg-white text-slate-950 shadow-sm">
-            {/* CardHeader */}
-            <div className="border-b border-slate-200 p-6">
-                <h2 className="text-base font-semibold leading-none tracking-tight">
-                    Payment Transactions
-                </h2>
-            </div>
 
             {/* CardContent + Table */}
             <div className="w-full overflow-x-auto">

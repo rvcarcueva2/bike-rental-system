@@ -272,7 +272,11 @@ export default function UpdateBikeDrawer({
         setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
     };
 
-    useEffect(() => {
+    // Load the bike into the form each time the drawer opens (or a different bike is opened).
+    const [openedFor, setOpenedFor] = useState(null);
+    const openKey = isOpen ? bike : null;
+    if (openKey !== openedFor) {
+        setOpenedFor(openKey);
         if (isOpen && bike) {
             setFormData({
                 name: bike.name ?? "",
@@ -284,7 +288,7 @@ export default function UpdateBikeDrawer({
             });
             setErrors({});
         }
-    }, [isOpen, bike, categories]);
+    }
 
     useEffect(() => {
         if (!isOpen) return;

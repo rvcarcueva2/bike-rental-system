@@ -67,12 +67,16 @@ export default function AddRentalDrawer({
         setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
     };
 
-    useEffect(() => {
+    // Reset the form each time the drawer opens.
+    const [openedFor, setOpenedFor] = useState(null);
+    const openKey = isOpen;
+    if (openKey !== openedFor) {
+        setOpenedFor(openKey);
         if (isOpen) {
             setFormData(createInitialForm(availableBikes));
             setErrors({});
         }
-    }, [isOpen, bikes]);
+    }
 
     useEffect(() => {
         if (!isOpen) return;
@@ -128,7 +132,7 @@ export default function AddRentalDrawer({
             actualReturnDate: null,
             totalAmount: Number(chosenBike?.hourlyRate || 0),
             paymentStatus: "PAID",
-            status: "ACTIVE",
+            status: "PENDING",
         });
 
         onClose?.();

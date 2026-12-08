@@ -87,7 +87,7 @@ function RentalSearchDropdown({value, onChange, rentals = [], invalid = false}) 
                 >
                     {selectedRental
                         ? `${formatRentalCode(selectedRental.id)}`
-                        : "Choose Rental ID"}
+                        : "Choose a Rental ID"}
                 </span>
 
                 <svg
@@ -349,16 +349,21 @@ const getPaymentStatus = (paid, total) => {
     return "UNPAID";
 };
 
-const formFromRental = (rental) => {
-    const base = computeBaseFromRental(rental);
-    return {
-        rentalId: rental?.id ?? "",
-        customerName: rental?.customerName ?? "",
-        baseAmount: base,
-        overdueFee: Number(rental?.overdueFee || 0),
-        amountPaid: rental ? base.toFixed(2) : "",
-    };
+// The form opens empty; picking a rental fills in its customer and amounts.
+const emptyForm = {
+    rentalId: "",
+    customerName: "",
+    baseAmount: "",
+    overdueFee: 0,
+    amountPaid: "",
 };
+
+const formFromRental = (rental) => ({
+    rentalId: rental.id,
+    customerName: rental.customerName ?? "",
+    baseAmount: computeBaseFromRental(rental),
+    overdueFee: Number(rental.overdueFee || 0),
+});
 
 export default function AddPaymentDrawer({
                                              isOpen,
@@ -366,11 +371,10 @@ export default function AddPaymentDrawer({
                                              onConfirmPayment,
                                              rentals = [],
                                          }) {
-    // Overdue rentals already have a payment in the table; their fee is settled
-    // from Update Payment, so they can't be picked here.
-    const payableRentals = rentals.filter((rental) => rental.status !== "OVERDUE");
+    // Only Pending rentals still need their upfront payment recorded.
+    const payableRentals = rentals.filter((rental) => rental.status === "PENDING");
 
-    const [formData, setFormData] = useState(() => formFromRental(payableRentals[0]));
+    const [formData, setFormData] = useState(emptyForm);
     const [paymentMethod, setPaymentMethod] = useState("Cash");
     const [errors, setErrors] = useState({});
     const [wasOpen, setWasOpen] = useState(false);
@@ -379,7 +383,7 @@ export default function AddPaymentDrawer({
     if (isOpen !== wasOpen) {
         setWasOpen(isOpen);
         if (isOpen) {
-            setFormData(formFromRental(payableRentals[0]));
+            setFormData(emptyForm);
             setPaymentMethod("Cash");
             setErrors({});
         }
@@ -409,7 +413,8 @@ export default function AddPaymentDrawer({
     }, [isOpen, onClose]);
 
     const handleSelectRental = (rental) => {
-        setFormData(formFromRental(rental));
+        // Keep whatever was already typed in Amount Paid.
+        setFormData((prev) => ({ ...prev, ...formFromRental(rental) }));
         setErrors({});
     };
 
@@ -423,7 +428,7 @@ export default function AddPaymentDrawer({
         if (!formData.customerName.trim()) nextErrors.customerName = "Enter a customer name.";
         if (formData.amountPaid === "" || Number.isNaN(paid) || paid < 0) {
             nextErrors.amountPaid = "Enter a valid amount.";
-        } else if (paid > totalAmount) {
+        } else if (formData.rentalId && paid > totalAmount) {
             nextErrors.amountPaid = `Can't exceed ${formatCurrency(totalAmount)}.`;
         }
         if (Object.keys(nextErrors).length > 0) {
@@ -555,7 +560,8 @@ export default function AddPaymentDrawer({
                                 <input
                                     id="payment-base-amount"
                                     type="text"
-                                    value={formatCurrency(formData.baseAmount)}
+                                    value={formData.rentalId ? formatCurrency(formData.baseAmount) : ""}
+                                    placeholder="₱0.00"
                                     disabled
                                     className={disabledInputClass}
                                 />
@@ -606,7 +612,8 @@ export default function AddPaymentDrawer({
                             <input
                                 id="payment-total-amount"
                                 type="text"
-                                value={formatCurrency(totalAmount)}
+                                value={formData.rentalId ? formatCurrency(totalAmount) : ""}
+                                placeholder="₱0.00"
                                 disabled
                                 className="h-10 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm font-semibold text-slate-900 tabular-nums focus:outline-none"
                             />

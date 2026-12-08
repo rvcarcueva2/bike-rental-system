@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
     LayoutDashboard,
     Bike,
@@ -33,11 +33,7 @@ const navigation = [
 ];
 
 export default function Sidebar() {
-    const [pathname, setPathname] = useState("");
-
-    useEffect(() => {
-        setPathname(window.location.pathname);
-    }, []);
+    const { pathname } = useLocation();
 
     const isActive = (href) => {
         if (href === "/") return pathname === "/";

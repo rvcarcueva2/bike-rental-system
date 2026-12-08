@@ -3,6 +3,7 @@ import FieldError from "./FieldError.jsx";
 import BikeDropdown from "./BikeDropdown.jsx";
 
 const statusOptions = [
+    { value: "PENDING", label: "Pending", dot: "bg-amber-500" },
     { value: "ACTIVE", label: "Active", dot: "bg-blue-500" },
     { value: "OVERDUE", label: "Overdue", dot: "bg-red-500" },
     { value: "RETURNED", label: "Returned", dot: "bg-orange-500" },
@@ -245,7 +246,11 @@ export default function UpdateRentalDrawer({
         });
     };
 
-    useEffect(() => {
+    // Load the rental into the form each time the drawer opens (or a different rental is opened).
+    const [openedFor, setOpenedFor] = useState(null);
+    const openKey = isOpen ? rental : null;
+    if (openKey !== openedFor) {
+        setOpenedFor(openKey);
         if (isOpen && rental) {
             const rentalDT = splitDateTime(rental.rentalDate);
             const expectedDT = splitDateTime(
@@ -265,11 +270,11 @@ export default function UpdateRentalDrawer({
                 expectedReturnTimePart: expectedDT.time,
                 actualReturnDatePart: actualDT.date,
                 actualReturnTimePart: actualDT.time,
-                status: rental.status ?? "ACTIVE",
+                status: rental.status ?? "PENDING",
             });
             setErrors({});
         }
-    }, [isOpen, rental]);
+    }
 
     useEffect(() => {
         if (!isOpen) return;

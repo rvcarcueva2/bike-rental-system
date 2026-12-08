@@ -1,6 +1,7 @@
 import {Info} from 'lucide-react';
 
 const statusConfig = {
+    PENDING: {dot: "bg-amber-500", label: "Pending"},
     ACTIVE: {dot: "bg-blue-500", label: "Active"},
     OVERDUE: {dot: "bg-red-500", label: "Overdue"},
     RETURNED: {dot: "bg-orange-500", label: "Returned"},

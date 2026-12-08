@@ -3,14 +3,13 @@ import {
     CheckCircle2,
     AlertCircle,
     PiggyBank,
-    Plus,
 } from "lucide-react";
 
 import StatCard from "../components/StatCard";
 import RecentRentals from "../components/RecentRentals";
 import Header from "../components/Header.jsx";
 
-export default function Dashboard({ onNewRental }) {
+export default function Dashboard() {
     return (
         <div className="min-h-screen bg-[#fcfcfc]">
             <main className="min-h-screen pl-64">
@@ -28,15 +27,6 @@ export default function Dashboard({ onNewRental }) {
                                 Here's an overview of your bike fleet and active rentals today.
                             </p>
                         </div>
-
-                        {/* Quick Action to trigger Step 1 / Step 5 of the workflow */}
-                        <button
-                            onClick={onNewRental}
-                            className="inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600"
-                        >
-                            <Plus size={16} />
-                            New Rental Transaction
-                        </button>
                     </div>
 
                     {/* Statistics */}

@@ -128,6 +128,7 @@ const initialRentals = [
 
 const statusOptions = [
     {value: "ALL", label: "All"},
+    {value: "PENDING", label: "PENDING", dot: "bg-amber-500"},
     {value: "ACTIVE", label: "ACTIVE", dot: "bg-blue-500"},
     {value: "OVERDUE", label: "OVERDUE", dot: "bg-red-500"},
     {value: "RETURNED", label: "RETURNED", dot: "bg-purple-500"},

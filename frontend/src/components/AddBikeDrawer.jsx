@@ -146,7 +146,11 @@ export default function AddBikeDrawer({
         setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
     };
 
-    useEffect(() => {
+    // Reset the form each time the drawer opens.
+    const [openedFor, setOpenedFor] = useState(null);
+    const openKey = isOpen;
+    if (openKey !== openedFor) {
+        setOpenedFor(openKey);
         if (isOpen) {
             setFormData({
                 ...emptyForm,
@@ -154,7 +158,7 @@ export default function AddBikeDrawer({
             });
             setErrors({});
         }
-    }, [isOpen, categories]);
+    }
 
     useEffect(() => {
         if (!isOpen) return;

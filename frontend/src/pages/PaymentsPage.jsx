@@ -40,7 +40,7 @@ const initialRentals = [
         baseAmount: 600.0,
         overdueFee: 0.0,
         amountPaid: 0.0,
-        status: "ACTIVE",
+        status: "PENDING",
     },
 ];
 
