@@ -1,6 +1,8 @@
 import {useState, useRef, useEffect} from "react";
+import FieldError from "./FieldError.jsx";
+import { fieldBorderClass, dropdownBorderClass } from "../utils/formStyles.js";
 
-function CategoryDropdown({value, onChange, categories = []}) {
+function CategoryDropdown({value, onChange, categories = [], invalid = false}) {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
 
@@ -36,11 +38,11 @@ function CategoryDropdown({value, onChange, categories = []}) {
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 onClick={() => setIsOpen((prev) => !prev)}
-                className={`flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3.5 text-sm transition-all duration-200 ease-out ${
-                    isOpen
-                        ? "border-slate-900 ring-2 ring-slate-950/10"
-                        : "border-slate-200 hover:border-slate-300"
-                }`}
+                aria-invalid={invalid || undefined}
+                className={`flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3.5 text-sm transition-all duration-200 ease-out ${dropdownBorderClass(
+                    isOpen,
+                    invalid
+                )}`}
             >
                 <span className={selectedCategory ? "font-medium text-slate-900" : "text-slate-400"}>
                     {selectedCategory ? selectedCategory.name : "Select a category"}
@@ -137,7 +139,12 @@ export default function AddBikeDrawer({
                                           categories = [],
                                       }) {
     const [formData, setFormData] = useState(emptyForm);
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState({});
+
+    const updateField = (field, value) => {
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+    };
 
     useEffect(() => {
         if (isOpen) {
@@ -145,7 +152,7 @@ export default function AddBikeDrawer({
                 ...emptyForm,
                 categoryId: categories[0]?.id ?? "",
             });
-            setError("");
+            setErrors({});
         }
     }, [isOpen, categories]);
 
@@ -164,20 +171,16 @@ export default function AddBikeDrawer({
         e.preventDefault();
 
         const hourly = Number(formData.hourlyRate);
-        if (!formData.name.trim()) {
-            setError("Please enter a bike name.");
-            return;
-        }
-        if (!formData.categoryId) {
-            setError("Please select a category.");
-            return;
-        }
-        if (!formData.brand.trim() || !formData.model.trim()) {
-            setError("Please enter both brand and model.");
-            return;
-        }
+        const nextErrors = {};
+        if (!formData.name.trim()) nextErrors.name = "Enter a bike name.";
+        if (!formData.categoryId) nextErrors.categoryId = "Select a category.";
+        if (!formData.brand.trim()) nextErrors.brand = "Enter a brand.";
+        if (!formData.model.trim()) nextErrors.model = "Enter a model.";
         if (!formData.hourlyRate || Number.isNaN(hourly) || hourly <= 0) {
-            setError("Please enter a valid hourly rate greater than 0.");
+            nextErrors.hourlyRate = "Enter an hourly rate greater than 0.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setErrors(nextErrors);
             return;
         }
 
@@ -187,7 +190,6 @@ export default function AddBikeDrawer({
             brand: formData.brand.trim(),
             model: formData.model.trim(),
             hourlyRate: hourly,
-            dailyRate: Number((hourly * 5).toFixed(2)),
             status: "AVAILABLE",
         });
 
@@ -239,12 +241,6 @@ export default function AddBikeDrawer({
                     className="flex flex-1 flex-col justify-between overflow-y-auto px-6 py-5"
                 >
                     <div className="space-y-4">
-                        {error && (
-                            <div
-                                className="rounded-lg border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600">
-                                {error}
-                            </div>
-                        )}
 
                         {/* Bike Name */}
                         <div className="space-y-1.5">
@@ -259,11 +255,14 @@ export default function AddBikeDrawer({
                                 type="text"
                                 value={formData.name}
                                 onChange={(e) =>
-                                    setFormData((prev) => ({...prev, name: e.target.value}))
+                                    updateField("name", e.target.value)
                                 }
                                 placeholder="e.g. Trailblazer Pro"
-                                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                aria-invalid={Boolean(errors.name)}
+                                aria-describedby={errors.name ? "bike-name-error" : undefined}
+                                className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.name))}`}
                             />
+                            <FieldError id="bike-name-error" message={errors.name} />
                         </div>
 
                         {/* Category Dropdown */}
@@ -274,10 +273,12 @@ export default function AddBikeDrawer({
                             <CategoryDropdown
                                 value={formData.categoryId}
                                 onChange={(categoryId) =>
-                                    setFormData((prev) => ({...prev, categoryId}))
+                                    updateField("categoryId", categoryId)
                                 }
                                 categories={categories}
+                                invalid={Boolean(errors.categoryId)}
                             />
+                            <FieldError id="bike-category-error" message={errors.categoryId} />
                         </div>
 
                         {/* Brand / Model */}
@@ -294,14 +295,14 @@ export default function AddBikeDrawer({
                                     type="text"
                                     value={formData.brand}
                                     onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            brand: e.target.value,
-                                        }))
+                                        updateField("brand", e.target.value)
                                     }
                                     placeholder="e.g. Trek"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                    aria-invalid={Boolean(errors.brand)}
+                                    aria-describedby={errors.brand ? "bike-brand-error" : undefined}
+                                    className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.brand))}`}
                                 />
+                                <FieldError id="bike-brand-error" message={errors.brand} />
                             </div>
 
                             <div className="space-y-1.5">
@@ -316,14 +317,14 @@ export default function AddBikeDrawer({
                                     type="text"
                                     value={formData.model}
                                     onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            model: e.target.value,
-                                        }))
+                                        updateField("model", e.target.value)
                                     }
                                     placeholder="e.g. Marlin 7"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                    aria-invalid={Boolean(errors.model)}
+                                    aria-describedby={errors.model ? "bike-model-error" : undefined}
+                                    className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.model))}`}
                                 />
+                                <FieldError id="bike-model-error" message={errors.model} />
                             </div>
                         </div>
 
@@ -342,14 +343,14 @@ export default function AddBikeDrawer({
                                 step="0.01"
                                 value={formData.hourlyRate}
                                 onChange={(e) =>
-                                    setFormData((prev) => ({
-                                        ...prev,
-                                        hourlyRate: e.target.value,
-                                    }))
+                                    updateField("hourlyRate", e.target.value)
                                 }
                                 placeholder="e.g. 120.00"
-                                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                aria-invalid={Boolean(errors.hourlyRate)}
+                                aria-describedby={errors.hourlyRate ? "bike-hourly-rate-error" : undefined}
+                                className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.hourlyRate))}`}
                             />
+                            <FieldError id="bike-hourly-rate-error" message={errors.hourlyRate} />
                         </div>
                     </div>
 

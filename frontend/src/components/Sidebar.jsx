@@ -6,7 +6,6 @@ import {
     Bike,
     ClipboardList,
     CreditCard,
-    Settings,
     ChevronDown,
 } from "lucide-react";
 
@@ -22,9 +21,9 @@ const navigation = [
         href: "/bikes",
     },
     {
-        label: "Parking Sessions",
+        label: "Rentals",
         icon: ClipboardList,
-        href: "/sessions",
+        href: "/rentals",
     },
     {
         label: "Payments",
@@ -44,8 +43,6 @@ export default function Sidebar() {
         if (href === "/") return pathname === "/";
         return pathname === href || pathname.startsWith(`${href}/`);
     };
-
-    const settingsActive = isActive("/settings");
 
     return (
         <aside className="fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-slate-200/60 bg-white shadow-sm">
@@ -98,33 +95,6 @@ export default function Sidebar() {
                         );
                     })}
                 </nav>
-
-                <p className="mb-4 mt-10 px-3.5 text-[11px] tracking-wider text-slate-400">
-                    PREFERENCES
-                </p>
-
-                <a
-                    href="/settings"
-                    className={`group relative flex items-center gap-3.5 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200 ${
-                        settingsActive
-                            ? "bg-blue-400 text-white"
-                            : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
-                    }`}
-                >
-                    {settingsActive && (
-                        <span className="absolute left-0 h-5 w-1 rounded-r-full bg-primary" />
-                    )}
-                    <Settings
-                        size={19}
-                        strokeWidth={settingsActive ? 2.2 : 1.8}
-                        className={`transition-transform duration-200 ${
-                            settingsActive
-                                ? "text-white"
-                                : "text-slate-400 group-hover:scale-105 group-hover:text-slate-700"
-                        }`}
-                    />
-                    Settings
-                </a>
             </div>
 
             {/* User Profile */}

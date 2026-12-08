@@ -8,18 +8,22 @@ import {
 import MainLayout from "./layouts/MainLayout.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import BikesPage from "./pages/BikesPage.jsx";
+import RentalsPage from "./pages/RentalsPage.jsx";
+import PaymentsPage from "./pages/PaymentsPage.jsx";
 
 const router = createBrowserRouter(
     createRoutesFromElements(
-        <Route path="/" element={<MainLayout />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="/bikes" element={<BikesPage />} />
+        <Route path="/" element={<MainLayout/>}>
+            <Route index element={<DashboardPage/>}/>
+            <Route path="/bikes" element={<BikesPage/>}/>
+            <Route path="/rentals" element={<RentalsPage/>}/>
+            <Route path="/payments" element={<PaymentsPage/>}/>
         </Route>
     )
 );
 
 function App() {
-    return <RouterProvider router={router} />;
+    return <RouterProvider router={router}/>;
 }
 
 export default App;

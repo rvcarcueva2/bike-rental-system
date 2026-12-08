@@ -1,6 +1,8 @@
 import {useState, useRef, useEffect} from "react";
+import FieldError from "./FieldError.jsx";
+import { fieldBorderClass, dropdownBorderClass } from "../utils/formStyles.js";
 
-function CategoryDropdown({value, onChange, categories = []}) {
+function CategoryDropdown({value, onChange, categories = [], invalid = false}) {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
 
@@ -36,11 +38,11 @@ function CategoryDropdown({value, onChange, categories = []}) {
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 onClick={() => setIsOpen((prev) => !prev)}
-                className={`flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3.5 text-sm transition-all duration-200 ease-out ${
-                    isOpen
-                        ? "border-slate-900 ring-2 ring-slate-950/10"
-                        : "border-slate-200 hover:border-slate-300"
-                }`}
+                aria-invalid={invalid || undefined}
+                className={`flex h-10 w-full items-center justify-between rounded-lg border bg-white px-3.5 text-sm transition-all duration-200 ease-out ${dropdownBorderClass(
+                    isOpen,
+                    invalid
+                )}`}
             >
                 <span className={selectedCategory ? "font-medium text-slate-900" : "text-slate-400"}>
                     {selectedCategory ? selectedCategory.name : "Select a category"}
@@ -252,7 +254,6 @@ const emptyForm = {
     brand: "",
     model: "",
     hourlyRate: "",
-    dailyRate: "",
     status: "AVAILABLE",
 };
 
@@ -264,7 +265,12 @@ export default function UpdateBikeDrawer({
                                              categories = [],
                                          }) {
     const [formData, setFormData] = useState(emptyForm);
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState({});
+
+    const updateField = (field, value) => {
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+    };
 
     useEffect(() => {
         if (isOpen && bike) {
@@ -274,10 +280,9 @@ export default function UpdateBikeDrawer({
                 brand: bike.brand ?? "",
                 model: bike.model ?? "",
                 hourlyRate: bike.hourlyRate !== undefined ? String(bike.hourlyRate) : "",
-                dailyRate: bike.dailyRate !== undefined ? String(bike.dailyRate) : "",
                 status: bike.status ?? "AVAILABLE",
             });
-            setError("");
+            setErrors({});
         }
     }, [isOpen, bike, categories]);
 
@@ -297,22 +302,17 @@ export default function UpdateBikeDrawer({
         if (!bike) return;
 
         const hourly = Number(formData.hourlyRate);
-        const daily = Number(formData.dailyRate);
 
-        if (!formData.name.trim()) {
-            setError("Please enter a bike name.");
-            return;
-        }
-        if (!formData.categoryId) {
-            setError("Please select a category.");
-            return;
-        }
-        if (!formData.brand.trim() || !formData.model.trim()) {
-            setError("Please enter both brand and model.");
-            return;
-        }
+        const nextErrors = {};
+        if (!formData.name.trim()) nextErrors.name = "Enter a bike name.";
+        if (!formData.categoryId) nextErrors.categoryId = "Select a category.";
+        if (!formData.brand.trim()) nextErrors.brand = "Enter a brand.";
+        if (!formData.model.trim()) nextErrors.model = "Enter a model.";
         if (!formData.hourlyRate || Number.isNaN(hourly) || hourly <= 0) {
-            setError("Please enter a valid hourly rate greater than 0.");
+            nextErrors.hourlyRate = "Enter an hourly rate greater than 0.";
+        }
+        if (Object.keys(nextErrors).length > 0) {
+            setErrors(nextErrors);
             return;
         }
 
@@ -323,10 +323,6 @@ export default function UpdateBikeDrawer({
             brand: formData.brand.trim(),
             model: formData.model.trim(),
             hourlyRate: hourly,
-            dailyRate:
-                formData.dailyRate && !Number.isNaN(daily) && daily > 0
-                    ? daily
-                    : Number((hourly * 5).toFixed(2)),
             status: formData.status,
         });
 
@@ -386,12 +382,6 @@ export default function UpdateBikeDrawer({
                     className="flex flex-1 flex-col justify-between overflow-y-auto px-6 py-5"
                 >
                     <div className="space-y-4">
-                        {error && (
-                            <div
-                                className="rounded-lg border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-600">
-                                {error}
-                            </div>
-                        )}
 
                         {/* Bike Name */}
                         <div className="space-y-1.5">
@@ -406,11 +396,14 @@ export default function UpdateBikeDrawer({
                                 type="text"
                                 value={formData.name}
                                 onChange={(e) =>
-                                    setFormData((prev) => ({...prev, name: e.target.value}))
+                                    updateField("name", e.target.value)
                                 }
                                 placeholder="e.g. Trailblazer Pro"
-                                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                aria-invalid={Boolean(errors.name)}
+                                aria-describedby={errors.name ? "update-bike-name-error" : undefined}
+                                className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.name))}`}
                             />
+                            <FieldError id="update-bike-name-error" message={errors.name} />
                         </div>
 
                         {/* Category Dropdown */}
@@ -421,10 +414,12 @@ export default function UpdateBikeDrawer({
                             <CategoryDropdown
                                 value={formData.categoryId}
                                 onChange={(categoryId) =>
-                                    setFormData((prev) => ({...prev, categoryId}))
+                                    updateField("categoryId", categoryId)
                                 }
                                 categories={categories}
+                                invalid={Boolean(errors.categoryId)}
                             />
+                            <FieldError id="update-bike-category-error" message={errors.categoryId} />
                         </div>
 
                         {/* Brand / Model */}
@@ -441,14 +436,14 @@ export default function UpdateBikeDrawer({
                                     type="text"
                                     value={formData.brand}
                                     onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            brand: e.target.value,
-                                        }))
+                                        updateField("brand", e.target.value)
                                     }
                                     placeholder="e.g. Trek"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                    aria-invalid={Boolean(errors.brand)}
+                                    aria-describedby={errors.brand ? "update-bike-brand-error" : undefined}
+                                    className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.brand))}`}
                                 />
+                                <FieldError id="update-bike-brand-error" message={errors.brand} />
                             </div>
 
                             <div className="space-y-1.5">
@@ -463,19 +458,19 @@ export default function UpdateBikeDrawer({
                                     type="text"
                                     value={formData.model}
                                     onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            model: e.target.value,
-                                        }))
+                                        updateField("model", e.target.value)
                                     }
                                     placeholder="e.g. Marlin 7"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                    aria-invalid={Boolean(errors.model)}
+                                    aria-describedby={errors.model ? "update-bike-model-error" : undefined}
+                                    className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.model))}`}
                                 />
+                                <FieldError id="update-bike-model-error" message={errors.model} />
                             </div>
                         </div>
 
-                        {/* Hourly & Daily Rates */}
-                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        {/* Hourly Rates */}
+                        <div className="grid grid-cols-1 gap-3.5">
                             <div className="space-y-1.5">
                                 <label
                                     htmlFor="update-bike-hourly-rate"
@@ -490,39 +485,16 @@ export default function UpdateBikeDrawer({
                                     step="0.01"
                                     value={formData.hourlyRate}
                                     onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            hourlyRate: e.target.value,
-                                        }))
+                                        updateField("hourlyRate", e.target.value)
                                     }
                                     placeholder="e.g. 120.00"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
+                                    aria-invalid={Boolean(errors.hourlyRate)}
+                                    aria-describedby={errors.hourlyRate ? "update-bike-hourly-rate-error" : undefined}
+                                    className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.hourlyRate))}`}
                                 />
+                                <FieldError id="update-bike-hourly-rate-error" message={errors.hourlyRate} />
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label
-                                    htmlFor="update-bike-daily-rate"
-                                    className="block text-sm font-medium leading-none text-slate-900"
-                                >
-                                    Daily Rate (₱)
-                                </label>
-                                <input
-                                    id="update-bike-daily-rate"
-                                    type="number"
-                                    min="1"
-                                    step="0.01"
-                                    value={formData.dailyRate}
-                                    onChange={(e) =>
-                                        setFormData((prev) => ({
-                                            ...prev,
-                                            dailyRate: e.target.value,
-                                        }))
-                                    }
-                                    placeholder="e.g. 650.00"
-                                    className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums transition-all duration-150 hover:border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-950/10 focus:outline-none"
-                                />
-                            </div>
                         </div>
 
                         {/* Status Dropdown */}
@@ -533,7 +505,7 @@ export default function UpdateBikeDrawer({
                             <StatusDropdown
                                 value={formData.status}
                                 onChange={(status) =>
-                                    setFormData((prev) => ({...prev, status}))
+                                    updateField("status", status)
                                 }
                             />
                         </div>

@@ -23,7 +23,6 @@ const rentals = [
 const statusConfig = {
     ACTIVE: {dot: "bg-blue-500", label: "Active"},
     OVERDUE: {dot: "bg-red-500", label: "Overdue"},
-    PENDING: {dot: "bg-orange-500", label: "Pending Payment"},
     COMPLETED: {dot: "bg-emerald-500", label: "Completed"},
 };
 
@@ -95,7 +94,7 @@ export default function RecentRentals({onReturnBike}) {
                                 </td>
                                 <td className="p-4 px-6 align-middle">
                                         <span
-                                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
+                                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                                                 rental.paymentStatus === "Paid"
                                                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                                     : "bg-amber-50 text-amber-700 border border-amber-200"
