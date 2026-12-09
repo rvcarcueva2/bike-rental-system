@@ -2,6 +2,7 @@ import {useState, useRef, useEffect} from "react";
 import FieldError from "./FieldError.jsx";
 import { fieldBorderClass, dropdownBorderClass } from "../utils/formStyles.js";
 import { toFormErrors } from "../utils/api.js";
+import {saveWithToast} from "../utils/saveWithToast.js";
 
 // Fields that show their own error; other server errors appear above the buttons.
 const inlineFields = ["name", "categoryId", "brand", "model", "hourlyRate"];
@@ -196,13 +197,18 @@ export default function AddBikeDrawer({
 
         setIsSaving(true);
         try {
-            await onAddBike?.({
+            const saving = onAddBike?.({
                 categoryId: Number(formData.categoryId),
                 name: formData.name.trim(),
                 brand: formData.brand.trim(),
                 model: formData.model.trim(),
                 hourlyRate: hourly,
                 status: "AVAILABLE",
+            });
+            await saveWithToast(saving, {
+                loading: "Adding bike…",
+                success: (bike) => `${bike?.name ?? "Bike"} added as ${bike?.code ?? "a new bike"}.`,
+                error: "Couldn't add the bike.",
             });
             onClose?.();
         } catch (err) {

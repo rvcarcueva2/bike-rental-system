@@ -82,8 +82,9 @@ export default function PaymentsPage() {
 
     // The drawers wait for these; a rejected promise shows the server's errors in the form.
     const handleConfirmPayment = async (newPayment) => {
-        await paymentsApi.create(newPayment);
+        const created = await paymentsApi.create(newPayment);
         refresh();
+        return created;
     };
 
     // kind is "extension" or "overdue"; the server adds what's left of that fee to Amount Paid.

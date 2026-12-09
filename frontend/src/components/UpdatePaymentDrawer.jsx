@@ -2,6 +2,7 @@ import {useState, useRef, useEffect, useCallback} from "react";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import FieldError from "./FieldError.jsx";
 import {dropdownBorderClass} from "../utils/formStyles.js";
+import {saveWithToast} from "../utils/saveWithToast.js";
 
 const paymentMethods = [
     {value: "Cash", label: "Cash", description: "Over-the-counter cash payment"},
@@ -399,9 +400,14 @@ export default function UpdatePaymentDrawer({
         if (isCompleteMode) {
             setIsSaving(true);
             setCompleteError("");
+            const code = formatRentalId(payment.rentalId);
             try {
                 // The page settles the picked fees first, then marks the rental Completed.
-                await onComplete(payment, pickedMethods());
+                await saveWithToast(onComplete(payment, pickedMethods()), {
+                    loading: `Completing ${code}…`,
+                    success: `${code} completed. Its bike is available again.`,
+                    error: `Couldn't complete ${code}.`,
+                });
                 onClose?.();
             } catch (err) {
                 setSettling(notSettling);
@@ -419,13 +425,22 @@ export default function UpdatePaymentDrawer({
 
         setIsSaving(true);
         let current = null;
+        const settled = feeKinds.filter(({kind}) => settling[kind]);
+        const feeNames = settled.map(({label}) => label.toLowerCase()).join(" and ");
+        const code = formatPaymentId(payment.id);
         try {
-            // Each settled fee is added to Amount Paid on the server.
-            for (const {kind} of feeKinds) {
-                if (!settling[kind]) continue;
-                current = kind;
-                await onSettleFee?.(payment.id, kind, methods[kind]);
-            }
+            // Each settled fee is added to Amount Paid on the server; one toast follows them all.
+            const settleAll = async () => {
+                for (const {kind} of settled) {
+                    current = kind;
+                    await onSettleFee?.(payment.id, kind, methods[kind]);
+                }
+            };
+            await saveWithToast(settleAll(), {
+                loading: `Settling the ${feeNames}…`,
+                success: `${code}: ${feeNames} settled. Amount paid is now ${formatCurrency(amountPaid)}.`,
+                error: `Couldn't settle the ${feeNames}.`,
+            });
             onClose?.();
         } catch (err) {
             // Server errors (e.g. fee already settled) show under that fee's method.

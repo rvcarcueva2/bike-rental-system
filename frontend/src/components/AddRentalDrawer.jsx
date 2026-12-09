@@ -4,6 +4,7 @@ import FieldError from "./FieldError.jsx";
 import { fieldBorderClass } from "../utils/formStyles.js";
 import { toFormErrors } from "../utils/api.js";
 import { partsToIso } from "../utils/dates.js";
+import {saveWithToast} from "../utils/saveWithToast.js";
 
 // Fields that show their own error; server field names map onto them.
 const inlineFields = ["customerName", "bikeId", "expectedReturnTimePart"];
@@ -118,11 +119,17 @@ export default function AddRentalDrawer({
 
         setIsSaving(true);
         try {
-            await onAddRental?.({
+            const saving = onAddRental?.({
                 customerName: formData.customerName.trim(),
                 bikeId: Number(formData.bikeId),
                 rentalDate,
                 expectedReturnDate,
+            });
+            await saveWithToast(saving, {
+                loading: "Creating rental…",
+                success: (rental) =>
+                    `${rental?.code ?? "Rental"} created for ${rental?.customerName ?? formData.customerName.trim()}.`,
+                error: "Couldn't create the rental.",
             });
             onClose?.();
         } catch (err) {

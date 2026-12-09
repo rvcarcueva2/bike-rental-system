@@ -3,6 +3,7 @@ import FieldError from "./FieldError.jsx";
 import BikeDropdown from "./BikeDropdown.jsx";
 import { toFormErrors } from "../utils/api.js";
 import { isoToParts, partsToIso } from "../utils/dates.js";
+import {saveWithToast} from "../utils/saveWithToast.js";
 
 // Fields that show their own error; server field names map onto them.
 const inlineFields = ["customerName", "bikeId", "expectedReturn"];
@@ -331,10 +332,19 @@ export default function UpdateRentalDrawer({
                 status: formData.status,
             };
             // Process Return: the page saves the return, closes this drawer and opens the payment.
+            const code = formatRentalId(rental.id);
             if (isProcessingReturn) {
-                await onProcessReturn?.(update);
+                await saveWithToast(onProcessReturn?.(update), {
+                    loading: `Processing the return of ${code}…`,
+                    success: `${code} returned. Settle any fees to complete it.`,
+                    error: `Couldn't process the return of ${code}.`,
+                });
             } else {
-                await onUpdateRental?.(update);
+                await saveWithToast(onUpdateRental?.(update), {
+                    loading: `Saving ${code}…`,
+                    success: `${code} updated.`,
+                    error: `Couldn't update ${code}.`,
+                });
                 onClose?.();
             }
         } catch (err) {

@@ -70,13 +70,15 @@ export default function RentalsPage() {
 
     // The drawers wait for these; a rejected promise shows the server's errors in the form.
     const handleAddRental = async (newRental) => {
-        await rentalsApi.create(newRental);
+        const created = await rentalsApi.create(newRental);
         refresh();
+        return created;
     };
 
     const handleUpdateRental = async (updatedRental) => {
-        await rentalsApi.update(updatedRental.id, updatedRental);
+        const saved = await rentalsApi.update(updatedRental.id, updatedRental);
         refresh();
+        return saved;
     };
 
     // Process Return: save the rental as Returned, then open its payment on the Payments page to complete it.

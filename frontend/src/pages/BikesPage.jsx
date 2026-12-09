@@ -58,13 +58,15 @@ export default function BikesPage() {
 
     // The drawers wait for these; a rejected promise shows the server's errors in the form.
     const handleAddBike = async (newBikeData) => {
-        await bikesApi.create(newBikeData);
+        const created = await bikesApi.create(newBikeData);
         refresh();
+        return created;
     };
 
     const handleUpdateBike = async (updatedBike) => {
-        await bikesApi.update(updatedBike.id, updatedBike);
+        const saved = await bikesApi.update(updatedBike.id, updatedBike);
         refresh();
+        return saved;
     };
 
     const categoryOptions = useMemo(

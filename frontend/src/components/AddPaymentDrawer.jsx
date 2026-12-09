@@ -2,6 +2,7 @@ import {useState, useRef, useEffect, useMemo} from "react";
 import FieldError from "./FieldError.jsx";
 import {fieldBorderClass, dropdownBorderClass} from "../utils/formStyles.js";
 import {toFormErrors} from "../utils/api.js";
+import {saveWithToast} from "../utils/saveWithToast.js";
 
 // Fields that show their own error; others (e.g. payment method) appear above the buttons.
 const inlineFields = ["rentalId", "amountPaid"];
@@ -429,10 +430,18 @@ export default function AddPaymentDrawer({
         setIsSaving(true);
         try {
             // The server takes the base amount from the rental and works out the status.
-            await onConfirmPayment?.({
+            const saving = onConfirmPayment?.({
                 rentalId: Number(formData.rentalId),
                 amountPaid: Number(paid.toFixed(2)),
                 paymentMethod,
+            });
+            await saveWithToast(saving, {
+                loading: "Recording payment…",
+                success: (payment) =>
+                    `${payment?.code ?? "Payment"} recorded: ${formatCurrency(payment?.amountPaid ?? paid)} (${
+                        payment?.paymentStatus === "PAID" ? "Paid" : "Partial"
+                    }).`,
+                error: "Couldn't record the payment.",
             });
             onClose?.();
         } catch (err) {

@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { ToastContainer } from 'react-toastify'; // Installed package using npm i react-toastify
-import 'react-toastify/dist/ReactToastify.css';
+import { Toaster } from '../components/ui/sonner.jsx';
 import Sidebar from '../components/Sidebar.jsx';
 
 const MainLayout = () => {
@@ -9,7 +8,8 @@ const MainLayout = () => {
             <div className='font-geist ml-8'>
                 <Sidebar />
                 <Outlet />
-                <ToastContainer />
+                {/* Top centre, so toasts don't cover a drawer's buttons on the right. */}
+                <Toaster position="bottom-right" />
             </div>
         </>
     );

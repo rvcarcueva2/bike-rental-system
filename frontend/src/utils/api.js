@@ -1,3 +1,5 @@
+import {AUTH_EXPIRED_EVENT, clearSavedAuth, getSavedAuth} from "./auth.js";
+
 // Client for the Spring Boot API. In dev, Vite proxies /api to http://localhost:8080 (see vite.config.js).
 const API_BASE = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -11,24 +13,41 @@ export class ApiError extends Error {
     }
 }
 
-async function request(method, path, body) {
+// Every request carries the signed-in user's HTTP Basic credentials. `options.authorization`
+// sends other credentials instead (the login page checking what was typed).
+const SERVER_UNREACHABLE =
+    "Can't reach the server. Make sure the Spring Boot app is running on port 8080.";
+
+async function request(method, path, body, options = {}) {
+    const authorization = options.authorization ?? getSavedAuth();
+    const headers = {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (authorization) headers.Authorization = authorization;
+
     let response;
     try {
         response = await fetch(`${API_BASE}${path}`, {
             method,
-            headers: body === undefined ? undefined : {"Content-Type": "application/json"},
+            headers,
             body: body === undefined ? undefined : JSON.stringify(body),
         });
     } catch {
-        throw new ApiError(
-            "Can't reach the server. Make sure the Spring Boot app is running on port 8080.",
-            0
-        );
+        throw new ApiError(SERVER_UNREACHABLE, 0);
+    }
+
+    // The saved credentials stopped working (e.g. the password was changed): back to the login page.
+    if (response.status === 401 && !options.authorization) {
+        clearSavedAuth();
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
     }
 
     if (response.status === 204) return null;
 
     const data = await response.json().catch(() => null);
+    // In dev the Vite proxy answers 502/504 (with no JSON) when the backend isn't running.
+    if (data === null && [502, 503, 504].includes(response.status)) {
+        throw new ApiError(SERVER_UNREACHABLE, response.status);
+    }
     if (!response.ok) {
         throw new ApiError(
             data?.detail || `Request failed (${response.status}).`,
@@ -42,6 +61,12 @@ async function request(method, path, body) {
 const query = (params) => {
     const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");
     return entries.length ? `?${new URLSearchParams(entries)}` : "";
+};
+
+export const authApi = {
+    // The signed-in user. With `authorization`, checks those credentials: 401 means they're wrong.
+    me: (authorization) => request("GET", "/auth/me", undefined, {authorization}),
+    changePassword: (passwords) => request("PUT", "/auth/password", passwords),
 };
 
 export const categoriesApi = {

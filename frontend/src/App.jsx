@@ -11,21 +11,32 @@ import BikesPage from "./pages/BikesPage.jsx";
 import RentalsPage from "./pages/RentalsPage.jsx";
 import PaymentsPage from "./pages/PaymentsPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import RequireAuth from "./components/RequireAuth.jsx";
+import AuthProvider from "./context/AuthProvider.jsx";
 
 const router = createBrowserRouter(
     createRoutesFromElements(
-        <Route path="/" element={<MainLayout/>}>
-            <Route index element={<DashboardPage/>}/>
-            <Route path="/bikes" element={<BikesPage/>}/>
-            <Route path="/rentals" element={<RentalsPage/>}/>
-            <Route path="/payments" element={<PaymentsPage/>}/>
-            <Route path="/settings" element={<SettingsPage/>}/>
-        </Route>
+        <>
+            <Route path="/login" element={<LoginPage/>}/>
+            {/* Every other page needs a signed-in user. */}
+            <Route path="/" element={<RequireAuth><MainLayout/></RequireAuth>}>
+                <Route index element={<DashboardPage/>}/>
+                <Route path="/bikes" element={<BikesPage/>}/>
+                <Route path="/rentals" element={<RentalsPage/>}/>
+                <Route path="/payments" element={<PaymentsPage/>}/>
+                <Route path="/settings" element={<SettingsPage/>}/>
+            </Route>
+        </>
     )
 );
 
 function App() {
-    return <RouterProvider router={router}/>;
+    return (
+        <AuthProvider>
+            <RouterProvider router={router}/>
+        </AuthProvider>
+    );
 }
 
 export default App;
