@@ -34,7 +34,10 @@ public final class PaymentDtos {
     ) {
     }
 
-    /** Full edit: total and status are recalculated from these amounts. */
+    /**
+     * Edits the amount paid (in total) and the method. The extension and overdue fees are
+     * worked out by the server from the rental, so they aren't edited here.
+     */
     public record UpdatePaymentRequest(
             @NotNull(message = "Enter the amount paid.")
             @DecimalMin(value = "0.00", message = "Amount paid can't be negative.")
@@ -42,14 +45,7 @@ public final class PaymentDtos {
             BigDecimal amountPaid,
 
             @NotNull(message = "Choose a payment method.")
-            PaymentMethod paymentMethod,
-
-            @NotNull(message = "Enter the overdue fee (0 if none).")
-            @DecimalMin(value = "0.00", message = "Overdue fee can't be negative.")
-            @Digits(integer = 8, fraction = 2, message = "Use at most 2 decimal places.")
-            BigDecimal overdueFee,
-
-            PaymentMethod overdueMethod
+            PaymentMethod paymentMethod
     ) {
     }
 
@@ -57,6 +53,13 @@ public final class PaymentDtos {
     public record SettleOverdueRequest(
             @NotNull(message = "Select a method before settling the fee.")
             PaymentMethod overdueMethod
+    ) {
+    }
+
+    /** The Update Payment drawer's "Settle Fee" for an extension: pays off the rest of the extension fee. */
+    public record SettleExtensionRequest(
+            @NotNull(message = "Select a method before settling the fee.")
+            PaymentMethod extensionMethod
     ) {
     }
 
@@ -70,11 +73,15 @@ public final class PaymentDtos {
             String bikeCode,
             String bikeName,
             BigDecimal baseAmount,
+            BigDecimal extensionFee,
+            BigDecimal extensionPaid,
             BigDecimal overdueFee,
+            BigDecimal overduePaid,
             BigDecimal totalAmount,
             BigDecimal amountPaid,
             BigDecimal balance,
             PaymentMethod paymentMethod,
+            PaymentMethod extensionMethod,
             PaymentMethod overdueMethod,
             PaymentStatus paymentStatus,
             LocalDateTime paidAt
@@ -94,11 +101,15 @@ public final class PaymentDtos {
                     bikeCode,
                     "%s (%s)".formatted(bike.getName(), bikeCode),
                     payment.getBaseAmount(),
+                    payment.getExtensionFee(),
+                    payment.getExtensionPaid(),
                     payment.getOverdueFee(),
+                    payment.getOverduePaid(),
                     payment.getTotalAmount(),
                     payment.getAmountPaid(),
                     payment.getBalance(),
                     payment.getPaymentMethod(),
+                    payment.getExtensionMethod(),
                     payment.getOverdueMethod(),
                     payment.getPaymentStatus(),
                     payment.getPaidAt());

@@ -1,90 +1,12 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header.jsx";
 import PaymentTable from "../components/PaymentTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import AddPaymentDrawer from "../components/AddPaymentDrawer.jsx";
 import UpdatePaymentDrawer from "../components/UpdatePaymentDrawer.jsx";
-
-const initialRentals = [
-    {
-        id: 1,
-        customerName: "Juan Dela Cruz",
-        bikeId: 1,
-        bikeName: "Trailblazer Pro (BK-001)",
-        hourlyRate: 120.0,
-        hours: 5,
-        baseAmount: 600.0,
-        overdueFee: 0.0,
-        amountPaid: 600.0,
-        status: "ACTIVE",
-    },
-    {
-        id: 2,
-        customerName: "Maria Clara",
-        bikeId: 3,
-        bikeName: "Ridge Runner (BK-003)",
-        hourlyRate: 110.0,
-        hours: 5,
-        baseAmount: 550.0,
-        overdueFee: 120.0,
-        amountPaid: 550.0,
-        status: "OVERDUE",
-    },
-    {
-        id: 3,
-        customerName: "Jose Rizal",
-        bikeId: 2,
-        bikeName: "Velocity Aero (BK-002)",
-        hourlyRate: 150.0,
-        hours: 4,
-        baseAmount: 600.0,
-        overdueFee: 0.0,
-        amountPaid: 0.0,
-        status: "PENDING",
-    },
-];
-
-const initialPayments = [
-    {
-        id: 1,
-        rentalId: 1,
-        bikeId: 1,
-        customerName: "Juan Dela Cruz",
-        baseAmount: 600.0,
-        overdueFee: 0.0,
-        totalAmount: 600.0,
-        amountPaid: 600.0,
-        paymentMethod: "GCash",
-        paymentStatus: "PAID",
-        paidAt: "Dec 08, 2026 8:30 AM",
-    },
-    {
-        id: 2,
-        rentalId: 2,
-        bikeId: 3,
-        customerName: "Maria Clara",
-        baseAmount: 550.0,
-        overdueFee: 120.0,
-        totalAmount: 670.0,
-        amountPaid: 550.0,
-        paymentMethod: "Cash",
-        paymentStatus: "PARTIAL",
-        paidAt: "Dec 07, 2026 9:00 AM",
-    },
-    {
-        id: 3,
-        rentalId: 4,
-        bikeId: 4,
-        customerName: "Andres Bonifacio",
-        baseAmount: 360.0,
-        overdueFee: 0.0,
-        totalAmount: 360.0,
-        amountPaid: 360.0,
-        paymentMethod: "Bank Transfer",
-        paymentStatus: "PAID",
-        paidAt: "Dec 08, 2026 7:00 AM",
-    },
-];
+import PageNotice from "../components/PageNotice.jsx";
+import { paymentsApi, rentalsApi } from "../utils/api.js";
 
 const statusOptions = [
     { value: "ALL", label: "All" },
@@ -100,29 +22,102 @@ const methodOptions = [
     { value: "GCash", label: "GCash" },
 ];
 
-export default function PaymentsPage({ rentals: propRentals }) {
-    const [rentals] = useState(propRentals || initialRentals);
-    const [payments, setPayments] = useState(initialPayments);
+export default function PaymentsPage() {
+    // Only Pending rentals can be paid, so that's all the New Payment drawer needs.
+    const [pendingRentals, setPendingRentals] = useState([]);
+    const [payments, setPayments] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("ALL");
     const [methodFilter, setMethodFilter] = useState("ALL");
     const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
     const [selectedPaymentForEdit, setSelectedPaymentForEdit] = useState(null);
 
-    const handleConfirmPayment = (newPayment) => {
-        setPayments((prev) => {
-            const nextId =
-                prev.length > 0
-                    ? Math.max(...prev.map((p) => Number(p.id) || 0)) + 1
-                    : 1;
-            return [{ id: nextId, ...newPayment }, ...prev];
-        });
+    // /payments?rentalId=1 (from Process Return on the Rentals page) opens that rental's
+    // payment with a Complete button. Closing the drawer removes the param.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const completeRentalId = Number(searchParams.get("rentalId")) || null;
+    const paymentToComplete = completeRentalId
+        ? payments.find((p) => p.rentalId === completeRentalId) ?? null
+        : null;
+    const closeComplete = () =>
+        setSearchParams(
+            (params) => {
+                params.delete("rentalId");
+                return params;
+            },
+            { replace: true }
+        );
+
+    // Paying a Pending rental makes it Active on the server, so both lists reload together.
+    const loadData = useCallback(
+        () =>
+            Promise.all([paymentsApi.list(), rentalsApi.list({ status: "PENDING" })]).then(
+                ([paymentList, rentalList]) => {
+                    setPayments(paymentList);
+                    setPendingRentals(rentalList);
+                    setLoadError("");
+                }
+            ),
+        []
+    );
+
+    const refresh = useCallback(
+        () =>
+            loadData()
+                .catch((err) => setLoadError(err.message))
+                .finally(() => setIsLoading(false)),
+        [loadData]
+    );
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    const handleRetry = () => {
+        setIsLoading(true);
+        refresh();
     };
 
-    const handleUpdatePayment = (updatedPayment) => {
-        setPayments((prev) =>
-            prev.map((item) => (item.id === updatedPayment.id ? updatedPayment : item))
-        );
+    // The drawers wait for these; a rejected promise shows the server's errors in the form.
+    const handleConfirmPayment = async (newPayment) => {
+        await paymentsApi.create(newPayment);
+        refresh();
+    };
+
+    // kind is "extension" or "overdue"; the server adds what's left of that fee to Amount Paid.
+    const settleFee = (paymentId, kind, method) =>
+        kind === "extension"
+            ? paymentsApi.settleExtension(paymentId, method)
+            : paymentsApi.settleOverdue(paymentId, method);
+
+    const handleSettleFee = async (paymentId, kind, method) => {
+        await settleFee(paymentId, kind, method);
+        refresh();
+    };
+
+    // Complete: settle the fees that were picked, then mark the rental Completed (frees the bike).
+    const handleCompleteRental = async (payment, methods) => {
+        let settledAny = false;
+        for (const kind of ["extension", "overdue"]) {
+            if (methods[kind]) {
+                await settleFee(payment.id, kind, methods[kind]);
+                settledAny = true;
+            }
+        }
+        if (settledAny) await refresh();
+        const rental = await rentalsApi.get(payment.rentalId);
+        await rentalsApi.update(rental.id, {
+            id: rental.id,
+            bikeId: rental.bikeId,
+            customerName: rental.customerName,
+            rentalDate: rental.rentalDate,
+            expectedReturnDate: rental.expectedReturnDate,
+            actualReturnDate: rental.actualReturnDate,
+            status: "COMPLETED",
+        });
+        refresh();
     };
 
     const filteredPayments = useMemo(() => {
@@ -146,7 +141,7 @@ export default function PaymentsPage({ rentals: propRentals }) {
 
     return (
         <div className="min-h-screen bg-[#fcfcfc]">
-            <main className="min-h-screen pl-72">
+            <main className="min-h-screen pl-64">
                 <Header title="Payments" />
 
                 <div className="space-y-6 p-8">
@@ -229,10 +224,24 @@ export default function PaymentsPage({ rentals: propRentals }) {
                         </div>
                     </div>
 
-                    <PaymentTable
-                        payments={filteredPayments}
-                        onEditPayment={(payment) => setSelectedPaymentForEdit(payment)}
+                    <PageNotice
+                        isLoading={isLoading}
+                        message={loadError}
+                        onRetry={handleRetry}
                     />
+
+                    {!isLoading && !loadError && completeRentalId && !paymentToComplete && (
+                        <p role="alert" className="text-sm text-red-600">
+                            RNT-{String(completeRentalId).padStart(4, "0")} has no payment to complete.
+                        </p>
+                    )}
+
+                    {!isLoading && (
+                        <PaymentTable
+                            payments={filteredPayments}
+                            onEditPayment={(payment) => setSelectedPaymentForEdit(payment)}
+                        />
+                    )}
                 </div>
             </main>
 
@@ -240,14 +249,21 @@ export default function PaymentsPage({ rentals: propRentals }) {
                 isOpen={isAddDrawerOpen}
                 onClose={() => setIsAddDrawerOpen(false)}
                 onConfirmPayment={handleConfirmPayment}
-                rentals={rentals}
+                rentals={pendingRentals}
             />
 
             <UpdatePaymentDrawer
                 isOpen={Boolean(selectedPaymentForEdit)}
                 payment={selectedPaymentForEdit}
                 onClose={() => setSelectedPaymentForEdit(null)}
-                onUpdatePayment={handleUpdatePayment}
+                onSettleFee={handleSettleFee}
+            />
+
+            <UpdatePaymentDrawer
+                isOpen={Boolean(paymentToComplete)}
+                payment={paymentToComplete}
+                onClose={closeComplete}
+                onComplete={handleCompleteRental}
             />
         </div>
     );

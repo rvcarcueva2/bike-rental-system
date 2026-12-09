@@ -1,12 +1,23 @@
 import { useState, useRef, useEffect } from "react";
 import FieldError from "./FieldError.jsx";
 import BikeDropdown from "./BikeDropdown.jsx";
+import { toFormErrors } from "../utils/api.js";
+import { isoToParts, partsToIso } from "../utils/dates.js";
 
+// Fields that show their own error; server field names map onto them.
+const inlineFields = ["customerName", "bikeId", "expectedReturn"];
+const serverFieldMap = { expectedReturnDate: "expectedReturn" };
+
+// Statuses a person can pick. Overdue is set by the server when a rental runs late,
+// and Completed through Process Return, so they're shown but not offered.
 const statusOptions = [
     { value: "PENDING", label: "Pending", dot: "bg-amber-500" },
     { value: "ACTIVE", label: "Active", dot: "bg-blue-500" },
-    { value: "OVERDUE", label: "Overdue", dot: "bg-red-500" },
     { value: "RETURNED", label: "Returned", dot: "bg-orange-500" },
+];
+const allStatuses = [
+    ...statusOptions,
+    { value: "OVERDUE", label: "Overdue", dot: "bg-red-500" },
     { value: "COMPLETED", label: "Completed", dot: "bg-emerald-500" },
 ];
 
@@ -15,7 +26,7 @@ function StatusDropdown({ value, onChange }) {
     const dropdownRef = useRef(null);
 
     const selectedStatus =
-        statusOptions.find((opt) => opt.value === value) || statusOptions[0];
+        allStatuses.find((opt) => opt.value === value) || statusOptions[0];
 
     useEffect(() => {
         if (!isOpen) return;
@@ -131,34 +142,6 @@ function StatusDropdown({ value, onChange }) {
 const formatRentalId = (id) =>
     id !== undefined && id !== null ? `RNT-${String(id).padStart(4, "0")}` : "";
 
-const formatBikeCode = (id) => `BK-${String(id).padStart(3, "0")}`;
-
-// Splits "Dec 07, 2026 09:00 AM" into { date: "Dec 07, 2026", time: "09:00:00 AM" }
-const splitDateTime = (value) => {
-    if (!value) return { date: "", time: "" };
-
-    const match = String(value)
-        .trim()
-        .match(/^(.+?)\s+(\d{1,2}:\d{2}(?::\d{2})?\s*[AP]M)$/i);
-
-    if (match) {
-        const rawTime = match[2].trim();
-        const normalizedTime = /^\d{1,2}:\d{2}\s*[AP]M$/i.test(rawTime)
-            ? rawTime.replace(/^(\d{1,2}:\d{2})(\s*[AP]M)$/i, "$1:00$2")
-            : rawTime;
-        return { date: match[1].trim(), time: normalizedTime };
-    }
-
-    return { date: String(value).trim(), time: "" };
-};
-
-const combineDateTime = (date, time) => {
-    const d = date.trim();
-    const t = time.trim();
-    if (!d && !t) return "";
-    return [d, t].filter(Boolean).join(" ");
-};
-
 // Current Manila date/time split into the drawer's date ("Dec 08, 2026") and time ("9:05:12 AM") parts.
 const formatManilaParts = (dateObj) => ({
     datePart: new Intl.DateTimeFormat("en-US", {
@@ -194,10 +177,18 @@ export default function UpdateRentalDrawer({
                                                onClose,
                                                rental,
                                                onUpdateRental,
+                                               onProcessReturn,
+                                               // Open with Returned already picked (and Actual Return set to now).
+                                               startReturn = false,
                                                bikes = [],
                                            }) {
     const [formData, setFormData] = useState(emptyForm);
     const [errors, setErrors] = useState({});
+    const [isSaving, setIsSaving] = useState(false);
+
+    // Picking Returned turns Save changes into Process Return, which saves the
+    // return and then opens the rental's payment so it can be completed.
+    const isProcessingReturn = formData.status === "RETURNED";
 
     // Only available bikes can be assigned; the rental's current bike stays
     // listed so the existing assignment is still shown and selectable.
@@ -228,10 +219,10 @@ export default function UpdateRentalDrawer({
                 };
             }
 
-            // Switching back to Active/Overdue undoes the stamp and restores the
+            // Switching away from Returned undoes the stamp and restores the
             // rental's saved Actual Return (blank if it had none).
-            if (prev.status === "RETURNED" && status !== "COMPLETED") {
-                const saved = splitDateTime(
+            if (prev.status === "RETURNED") {
+                const saved = isoToParts(
                     rental?.actualReturnDate ?? rental?.actualReturn
                 );
                 return {
@@ -252,13 +243,18 @@ export default function UpdateRentalDrawer({
     if (openKey !== openedFor) {
         setOpenedFor(openKey);
         if (isOpen && rental) {
-            const rentalDT = splitDateTime(rental.rentalDate);
-            const expectedDT = splitDateTime(
+            const rentalDT = isoToParts(rental.rentalDate);
+            const expectedDT = isoToParts(
                 rental.expectedReturnDate ?? rental.expectedReturn
             );
-            const actualDT = splitDateTime(
+            const savedActual = isoToParts(
                 rental.actualReturnDate ?? rental.actualReturn
             );
+            const now = formatManilaParts(new Date());
+            const actualDT =
+                startReturn && !savedActual.date
+                    ? { date: now.datePart, time: now.timePart }
+                    : savedActual;
 
             setFormData({
                 rentalId: formatRentalId(rental.id),
@@ -270,9 +266,10 @@ export default function UpdateRentalDrawer({
                 expectedReturnTimePart: expectedDT.time,
                 actualReturnDatePart: actualDT.date,
                 actualReturnTimePart: actualDT.time,
-                status: rental.status ?? "PENDING",
+                status: startReturn ? "RETURNED" : rental.status ?? "PENDING",
             });
             setErrors({});
+            setIsSaving(false);
         }
     }
 
@@ -287,9 +284,20 @@ export default function UpdateRentalDrawer({
         return () => document.removeEventListener("keydown", handleEscape);
     }, [isOpen, onClose]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (!rental) return;
+
+        const expectedReturnDate = partsToIso(
+            formData.expectedReturnDatePart,
+            formData.expectedReturnTimePart
+        );
+        const hasActual = Boolean(
+            formData.actualReturnDatePart.trim() || formData.actualReturnTimePart.trim()
+        );
+        const actualReturnDate = hasActual
+            ? partsToIso(formData.actualReturnDatePart, formData.actualReturnTimePart)
+            : null;
 
         const nextErrors = {};
         if (!formData.customerName.trim()) {
@@ -298,38 +306,42 @@ export default function UpdateRentalDrawer({
         if (!formData.bikeId) nextErrors.bikeId = "Select a bike.";
         if (!formData.expectedReturnDatePart.trim()) {
             nextErrors.expectedReturn = "Expected return date is missing.";
+        } else if (!expectedReturnDate) {
+            nextErrors.expectedReturn = "Enter the date like Dec 08, 2026 and the time like 10:00 AM.";
+        }
+        if (hasActual && !actualReturnDate) {
+            nextErrors.form = "Enter the actual return like Dec 08, 2026 and 10:00 AM.";
         }
         if (Object.keys(nextErrors).length > 0) {
             setErrors(nextErrors);
             return;
         }
 
-        const chosenBike = bikes.find(
-            (b) => Number(b.id) === Number(formData.bikeId)
-        );
-
-        const combinedExpected = combineDateTime(
-            formData.expectedReturnDatePart,
-            formData.expectedReturnTimePart
-        );
-        const combinedActual = combineDateTime(
-            formData.actualReturnDatePart,
-            formData.actualReturnTimePart
-        );
-
-        onUpdateRental?.({
-            ...rental,
-            bikeId: Number(formData.bikeId),
-            bikeName: chosenBike
-                ? `${chosenBike.name} (${formatBikeCode(chosenBike.id)})`
-                : rental.bikeName,
-            customerName: formData.customerName.trim(),
-            expectedReturnDate: combinedExpected,
-            actualReturnDate: combinedActual || null,
-            status: formData.status,
-        });
-
-        onClose?.();
+        setIsSaving(true);
+        try {
+            // Rental date can't be edited here, so the saved value is sent back unchanged.
+            // Returned/Completed with no actual return gets the current time from the server.
+            const update = {
+                id: rental.id,
+                bikeId: Number(formData.bikeId),
+                customerName: formData.customerName.trim(),
+                rentalDate: rental.rentalDate,
+                expectedReturnDate,
+                actualReturnDate,
+                status: formData.status,
+            };
+            // Process Return: the page saves the return, closes this drawer and opens the payment.
+            if (isProcessingReturn) {
+                await onProcessReturn?.(update);
+            } else {
+                await onUpdateRental?.(update);
+                onClose?.();
+            }
+        } catch (err) {
+            setErrors(toFormErrors(err, inlineFields, serverFieldMap));
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -553,6 +565,8 @@ export default function UpdateRentalDrawer({
                         </div>
                     </div>
 
+                    <FieldError id="update-rental-form-error" message={errors.form} />
+
                     {/* Centered Footer Actions */}
                     <div className="mt-6 flex items-center justify-center gap-3 pt-5">
                         <button
@@ -564,9 +578,14 @@ export default function UpdateRentalDrawer({
                         </button>
                         <button
                             type="submit"
-                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                            disabled={isSaving}
+                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
-                            Save changes
+                            {isSaving
+                                ? "Saving…"
+                                : isProcessingReturn
+                                    ? "Process Return"
+                                    : "Save changes"}
                         </button>
                     </div>
                 </form>

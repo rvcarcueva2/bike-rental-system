@@ -10,6 +10,7 @@ import DashboardPage from "./pages/DashboardPage.jsx";
 import BikesPage from "./pages/BikesPage.jsx";
 import RentalsPage from "./pages/RentalsPage.jsx";
 import PaymentsPage from "./pages/PaymentsPage.jsx";
+import SettingsPage from "./pages/SettingsPage.jsx";
 
 const router = createBrowserRouter(
     createRoutesFromElements(
@@ -18,6 +19,7 @@ const router = createBrowserRouter(
             <Route path="/bikes" element={<BikesPage/>}/>
             <Route path="/rentals" element={<RentalsPage/>}/>
             <Route path="/payments" element={<PaymentsPage/>}/>
+            <Route path="/settings" element={<SettingsPage/>}/>
         </Route>
     )
 );

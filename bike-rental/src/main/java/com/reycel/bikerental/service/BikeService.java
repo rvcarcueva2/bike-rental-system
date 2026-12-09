@@ -67,7 +67,12 @@ public class BikeService {
         BikeStatus requested = request.status();
         if (requested != null && requested != bike.getStatus()) {
             // RENTED is set and cleared only by rentals, so a bike on a rental can't be freed by hand.
-            if (requested == BikeStatus.RENTED || bike.getStatus() == BikeStatus.RENTED) {
+            if (bike.getStatus() == BikeStatus.RENTED) {
+                throw ApiException.badRequest("status",
+                        "%s is on a rental. It becomes Available when that rental is Completed."
+                                .formatted(Codes.bike(id)));
+            }
+            if (requested == BikeStatus.RENTED) {
                 throw rentedIsManaged();
             }
             bike.setStatus(requested);
@@ -103,6 +108,6 @@ public class BikeService {
 
     private ApiException rentedIsManaged() {
         return ApiException.badRequest("status",
-                "Rented is set by rentals. Choose Available or Maintenance.");
+                "A bike becomes Rented only through a rental. Choose Available or Maintenance.");
     }
 }

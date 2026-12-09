@@ -8,4 +8,10 @@ export default defineConfig({
       react(),
       tailwindcss()
   ],
+  server: {
+    // Calls to /api/... go to the Spring Boot backend, so the browser sees one origin.
+    proxy: {
+      '/api': process.env.API_TARGET ?? 'http://localhost:8080',
+    },
+  },
 })

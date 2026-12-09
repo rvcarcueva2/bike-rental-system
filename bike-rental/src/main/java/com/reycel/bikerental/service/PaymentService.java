@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.reycel.bikerental.dto.PaymentDtos.CreatePaymentRequest;
 import com.reycel.bikerental.dto.PaymentDtos.PaymentResponse;
+import com.reycel.bikerental.dto.PaymentDtos.SettleExtensionRequest;
 import com.reycel.bikerental.dto.PaymentDtos.SettleOverdueRequest;
 import com.reycel.bikerental.dto.PaymentDtos.UpdatePaymentRequest;
 import com.reycel.bikerental.entity.Payment;
@@ -77,17 +78,17 @@ public class PaymentService {
 
     public PaymentResponse update(Integer id, UpdatePaymentRequest request) {
         Payment payment = getEntity(id);
-        payment.setAmountPaid(Codes.money(request.amountPaid()));
+        BigDecimal amountPaid = Codes.money(request.amountPaid());
+        // Settled fees stay paid: the amount can't drop below what went toward them.
+        BigDecimal paidTowardFees = payment.getExtensionPaid().add(payment.getOverduePaid());
+        if (amountPaid.compareTo(paidTowardFees) < 0) {
+            throw ApiException.badRequest("amountPaid",
+                    "Can't be less than the %s already paid toward fees.".formatted(Codes.peso(paidTowardFees)));
+        }
+        payment.setAmountPaid(amountPaid);
         payment.setPaymentMethod(request.paymentMethod());
-        payment.setOverdueFee(Codes.money(request.overdueFee()));
-        payment.setOverdueMethod(request.overdueFee().signum() > 0 ? request.overdueMethod() : null);
         payment.recalculate();
         requireNotOverpaid(payment);
-
-        boolean paysTowardFee = payment.getAmountPaid().compareTo(payment.getBaseAmount()) > 0;
-        if (paysTowardFee && payment.getOverdueMethod() == null) {
-            throw ApiException.badRequest("overdueMethod", "Select a method for the overdue fee payment.");
-        }
         return PaymentResponse.from(payment);
     }
 
@@ -96,12 +97,22 @@ public class PaymentService {
         if (payment.getOverdueFee().signum() <= 0) {
             throw ApiException.badRequest("overdueFee", "This payment has no overdue fee to settle.");
         }
-        if (payment.getBalance().signum() <= 0) {
+        if (payment.getOverdueBalance().signum() <= 0) {
             throw ApiException.badRequest("overdueFee", "The overdue fee is already settled.");
         }
-        payment.setOverdueMethod(request.overdueMethod());
-        payment.setAmountPaid(payment.getTotalAmount());
-        payment.recalculate();
+        payment.settleOverdue(request.overdueMethod());
+        return PaymentResponse.from(payment);
+    }
+
+    public PaymentResponse settleExtension(Integer id, SettleExtensionRequest request) {
+        Payment payment = getEntity(id);
+        if (payment.getExtensionFee().signum() <= 0) {
+            throw ApiException.badRequest("extensionFee", "This payment has no extension fee to settle.");
+        }
+        if (payment.getExtensionBalance().signum() <= 0) {
+            throw ApiException.badRequest("extensionFee", "The extension fee is already settled.");
+        }
+        payment.settleExtension(request.extensionMethod());
         return PaymentResponse.from(payment);
     }
 

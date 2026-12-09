@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 
 import com.reycel.bikerental.dto.PaymentDtos.CreatePaymentRequest;
 import com.reycel.bikerental.dto.PaymentDtos.PaymentResponse;
+import com.reycel.bikerental.dto.PaymentDtos.SettleExtensionRequest;
 import com.reycel.bikerental.dto.PaymentDtos.SettleOverdueRequest;
 import com.reycel.bikerental.dto.PaymentDtos.UpdatePaymentRequest;
 import com.reycel.bikerental.entity.PaymentStatus;
@@ -53,6 +54,12 @@ public class PaymentController {
     @PutMapping("/{id}")
     public PaymentResponse update(@PathVariable Integer id, @Valid @RequestBody UpdatePaymentRequest request) {
         return service.update(id, request);
+    }
+
+    @PostMapping("/{id}/settle-extension")
+    public PaymentResponse settleExtension(@PathVariable Integer id,
+                                           @Valid @RequestBody SettleExtensionRequest request) {
+        return service.settleExtension(id, request);
     }
 
     @PostMapping("/{id}/settle-overdue")

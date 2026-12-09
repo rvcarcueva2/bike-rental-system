@@ -1,10 +1,11 @@
 import {Info} from 'lucide-react';
+import {formatDateTime} from "../utils/dates.js";
 
 const statusConfig = {
     PENDING: {dot: "bg-amber-500", label: "Pending"},
     ACTIVE: {dot: "bg-blue-500", label: "Active"},
     OVERDUE: {dot: "bg-red-500", label: "Overdue"},
-    RETURNED: {dot: "bg-orange-500", label: "Returned"},
+    RETURNED: {dot: "bg-purple-500", label: "Returned"},
     COMPLETED: {dot: "bg-emerald-500", label: "Completed"},
 };
 
@@ -24,6 +25,7 @@ export default function RentalTable({rentals = [], onEditRental}) {
                         <th className="h-11 px-6 font-medium">Expected Return</th>
                         <th className="h-11 px-6 font-medium">Actual Return</th>
                         <th className="h-11 px-6 font-medium">Status</th>
+                        <th className="h-11 px-6 font-medium">Action</th>
                     </tr>
                     </thead>
 
@@ -55,17 +57,17 @@ export default function RentalTable({rentals = [], onEditRental}) {
                                     <td className="p-4 px-6">
                                             <span
                                                 className="inline-flex items-center rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-700">
-                                                {rental.bikeId}
+                                                {rental.bikeCode ?? rental.bikeId}
                                             </span>
                                     </td>
                                     <td className="p-4 px-6 text-slate-600 tabular-nums">
-                                        {rental.rentalDate}
+                                        {formatDateTime(rental.rentalDate)}
                                     </td>
                                     <td className="p-4 px-6 text-slate-600 tabular-nums">
-                                        {rental.expectedReturnDate}
+                                        {formatDateTime(rental.expectedReturnDate)}
                                     </td>
                                     <td className="p-4 px-6 text-slate-600 tabular-nums">
-                                        {rental.actualReturnDate}
+                                        {formatDateTime(rental.actualReturnDate)}
                                     </td>
                                     <td className="p-4 px-6">
                                             <span

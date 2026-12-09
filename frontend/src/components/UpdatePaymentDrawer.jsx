@@ -1,12 +1,12 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import {useState, useRef, useEffect, useCallback} from "react";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import FieldError from "./FieldError.jsx";
-import { dropdownBorderClass } from "../utils/formStyles.js";
+import {dropdownBorderClass} from "../utils/formStyles.js";
 
 const paymentMethods = [
-    { value: "Cash", label: "Cash", description: "Over-the-counter cash payment" },
-    { value: "Bank Transfer", label: "Bank Transfer", description: "Direct bank deposit or InstaPay" },
-    { value: "GCash", label: "GCash", description: "E-wallet mobile transfer" },
+    {value: "Cash", label: "Cash", description: "Over-the-counter cash payment"},
+    {value: "Bank Transfer", label: "Bank Transfer", description: "Direct bank deposit or InstaPay"},
+    {value: "GCash", label: "GCash", description: "E-wallet mobile transfer"},
 ];
 
 const formatPaymentId = (id) =>
@@ -26,13 +26,13 @@ const disabledBaseClass =
 const disabledInputClass = `${disabledBaseClass} font-medium text-slate-500`;
 
 function PaymentMethodDropdown({
-    value,
-    onChange,
-    disabled = false,
-    invalid = false,
-    placeholder = "Select a method",
-    ariaDescribedBy,
-}) {
+                                   value,
+                                   onChange,
+                                   disabled = false,
+                                   invalid = false,
+                                   placeholder = "Select a method",
+                                   ariaDescribedBy,
+                               }) {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
 
@@ -76,7 +76,7 @@ function PaymentMethodDropdown({
                     strokeLinejoin="round"
                     className="text-slate-300"
                 >
-                    <path d="m6 9 6 6 6-6" />
+                    <path d="m6 9 6 6 6-6"/>
                 </svg>
             </div>
         );
@@ -117,7 +117,7 @@ function PaymentMethodDropdown({
                         isOpen ? "rotate-180 text-slate-700" : ""
                     }`}
                 >
-                    <path d="m6 9 6 6 6-6" />
+                    <path d="m6 9 6 6 6-6"/>
                 </svg>
             </button>
 
@@ -167,7 +167,7 @@ function PaymentMethodDropdown({
                                     strokeLinejoin="round"
                                     className="shrink-0 text-slate-900"
                                 >
-                                    <path d="M20 6 9 17l-5-5" />
+                                    <path d="M20 6 9 17l-5-5"/>
                                 </svg>
                             )}
                         </button>
@@ -178,15 +178,127 @@ function PaymentMethodDropdown({
     );
 }
 
+const feeKinds = [
+    {kind: "extension", label: "Extension Fee", methodLabel: "Method for Extension", noneLabel: "No extension fee"},
+    {kind: "overdue", label: "Overdue Fee", methodLabel: "Method for Overdue", noneLabel: "No overdue fee"},
+];
+
+// Unpaid part of one fee (extension or overdue) on a payment.
+const feeBalance = (payment, kind) =>
+    Math.max(Number(payment?.[`${kind}Fee`] || 0) - Number(payment?.[`${kind}Paid`] || 0), 0);
+
+const CheckIcon = () => (
+    <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <path d="M20 6 9 17l-5-5"/>
+    </svg>
+);
+
+// One fee row (amount + Settle Fee) and its method dropdown.
+function FeeSection({
+                        kind,
+                        label,
+                        methodLabel,
+                        noneLabel,
+                        fee,
+                        balance,
+                        isSettling,
+                        method,
+                        error,
+                        onMethodChange,
+                        onToggle
+                    }) {
+    const hasUnsettledFee = balance > 0;
+    const isAlreadySettled = fee > 0 && balance === 0;
+    // Shows what's left to pay on this fee: 0 once settled.
+    const displayedFee = isSettling || isAlreadySettled ? 0 : balance;
+    const errorId = `update-payment-${kind}-method-error`;
+
+    return (
+        // A divider above each fee keeps the extension and overdue blocks apart.
+        <div className="space-y-4 border-t border-slate-200 pt-4">
+            <div className="space-y-1.5">
+                <label
+                    htmlFor={`update-payment-${kind}`}
+                    className="block text-sm font-medium leading-none text-slate-900"
+                >
+                    {label}
+                </label>
+                <div className="flex gap-2.5">
+                    <input
+                        id={`update-payment-${kind}`}
+                        type="text"
+                        value={formatCurrency(displayedFee)}
+                        disabled
+                        className={`${disabledBaseClass} font-medium ${
+                            hasUnsettledFee && !isSettling ? "text-rose-600" : "text-slate-500"
+                        }`}
+                    />
+                    <button
+                        type="button"
+                        onClick={onToggle}
+                        disabled={!hasUnsettledFee}
+                        aria-label={`${isSettling || isAlreadySettled ? "Settled" : "Settle"} ${label.toLowerCase()}`}
+                        className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition-colors focus:ring-2 focus:outline-none ${
+                            !hasUnsettledFee
+                                ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                                : isSettling
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus:ring-emerald-500/20"
+                                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-950/10"
+                        }`}
+                    >
+                        {(isSettling || isAlreadySettled) && <CheckIcon/>}
+                        {isSettling || isAlreadySettled ? "Settled" : "Settle Fee"}
+                    </button>
+                </div>
+            </div>
+
+            <div className="space-y-1.5">
+                <label className="block text-sm font-medium leading-none text-slate-900">
+                    {methodLabel}
+                </label>
+                <PaymentMethodDropdown
+                    value={method}
+                    onChange={onMethodChange}
+                    disabled={!hasUnsettledFee || isSettling}
+                    invalid={Boolean(error)}
+                    ariaDescribedBy={error ? errorId : undefined}
+                    placeholder={fee > 0 ? "Select a method" : noneLabel}
+                />
+                <FieldError id={errorId} message={error}/>
+            </div>
+        </div>
+    );
+}
+
+const noFees = {extension: "", overdue: ""};
+const notSettling = {extension: false, overdue: false};
+
 export default function UpdatePaymentDrawer({
                                                 isOpen,
                                                 onClose,
                                                 payment: paymentProp,
-                                                onUpdatePayment,
+                                                // (paymentId, "extension" | "overdue", method) => Promise
+                                                onSettleFee,
+                                                // Given when the drawer is opened from Process Return:
+                                                // the main button becomes Complete.
+                                                onComplete,
                                             }) {
-    const [isFeeSettled, setIsFeeSettled] = useState(false);
-    const [overdueMethod, setOverdueMethod] = useState("");
-    const [error, setError] = useState("");
+    const isCompleteMode = Boolean(onComplete);
+    // Per fee: picked "Settle Fee" (saved on confirm), the method, and any error.
+    const [settling, setSettling] = useState(notSettling);
+    const [methods, setMethods] = useState(noFees);
+    const [errors, setErrors] = useState(noFees);
+    const [completeError, setCompleteError] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
     const [wasOpen, setWasOpen] = useState(false);
     const [displayedPayment, setDisplayedPayment] = useState(null);
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -194,12 +306,21 @@ export default function UpdatePaymentDrawer({
     // Reset the form each time the drawer opens. The last payment stays
     // displayed while closing so the slide-out animation doesn't go blank.
     if (isOpen !== wasOpen || (isOpen && paymentProp && paymentProp !== displayedPayment)) {
+        // Fresh data for the payment already shown (e.g. after a fee was settled) keeps any error on screen.
+        const isRefresh = wasOpen && isOpen && displayedPayment?.id === paymentProp?.id;
         setWasOpen(isOpen);
         if (isOpen && paymentProp) {
             setDisplayedPayment(paymentProp);
-            setIsFeeSettled(false);
-            setOverdueMethod(paymentProp.overdueMethod ?? "");
-            setError("");
+            setSettling(notSettling);
+            setMethods({
+                extension: paymentProp.extensionMethod ?? "",
+                overdue: paymentProp.overdueMethod ?? "",
+            });
+            if (!isRefresh) {
+                setErrors(noFees);
+                setCompleteError("");
+            }
+            setIsSaving(false);
         }
         setIsConfirmOpen(false);
     }
@@ -218,58 +339,129 @@ export default function UpdatePaymentDrawer({
     }, [isOpen, onClose]);
 
     const baseAmount = Number(payment?.baseAmount || 0);
-    const overdueFee = Number(payment?.overdueFee || 0);
-    const totalAmount = Number(payment?.totalAmount ?? baseAmount + overdueFee);
-    const recordedAmountPaid = Number(payment?.amountPaid ?? totalAmount);
-    const outstandingBalance = Math.max(totalAmount - recordedAmountPaid, 0);
+    const totalAmount = Number(payment?.totalAmount || 0);
+    const recordedAmountPaid = Number(payment?.amountPaid || 0);
+    const balances = {
+        extension: feeBalance(payment, "extension"),
+        overdue: feeBalance(payment, "overdue"),
+    };
 
-    // Fee can only be settled when there is an overdue fee that is still unpaid.
-    const hasUnsettledFee = overdueFee > 0 && outstandingBalance > 0;
-    const isAlreadySettled = overdueFee > 0 && outstandingBalance === 0;
+    // Settling a fee adds what's left of it to the amount paid.
+    const settledNow = feeKinds
+        .filter(({kind}) => settling[kind])
+        .reduce((sum, {kind}) => sum + balances[kind], 0);
+    const amountPaid = recordedAmountPaid + settledNow;
+    const remaining = Math.max(totalAmount - amountPaid, 0);
+    const isSettlingAny = settling.extension || settling.overdue;
+    const unsettledFees = feeKinds.filter(({kind}) => balances[kind] > 0 && !settling[kind]);
 
-    const amountPaid = isFeeSettled ? totalAmount : recordedAmountPaid;
-    // Once settled, nothing is left to pay on the overdue fee.
-    const displayedOverdueFee = isFeeSettled || isAlreadySettled ? 0 : overdueFee;
+    // Complete needs nothing left to pay: already Paid, or the fees are being settled now.
+    const canComplete = remaining === 0;
 
-    const handleSettleFee = () => {
-        if (!hasUnsettledFee) return;
-
-        if (isFeeSettled) {
-            setIsFeeSettled(false);
+    const handleToggle = (kind) => {
+        if (balances[kind] <= 0) return;
+        if (settling[kind]) {
+            setSettling((prev) => ({...prev, [kind]: false}));
             return;
         }
-
-        if (!overdueMethod) {
-            setError("Select a method before settling the fee.");
+        if (!methods[kind]) {
+            setErrors((prev) => ({...prev, [kind]: "Select a method before settling the fee."}));
             return;
         }
+        setErrors((prev) => ({...prev, [kind]: ""}));
+        setSettling((prev) => ({...prev, [kind]: true}));
+    };
 
-        setError("");
-        setIsFeeSettled(true);
+    const handleMethodChange = (kind, method) => {
+        setMethods((prev) => ({...prev, [kind]: method}));
+        setErrors((prev) => ({...prev, [kind]: ""}));
     };
 
     const closeConfirm = useCallback(() => setIsConfirmOpen(false), []);
 
-    // Save changes only asks for confirmation; the update happens on Confirm.
+    // Save changes / Complete only asks for confirmation; the update happens on Confirm.
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!payment) return;
         setIsConfirmOpen(true);
     };
 
-    const handleConfirmSave = () => {
-        if (isFeeSettled) {
-            onUpdatePayment?.({
-                ...payment,
-                amountPaid: Number(totalAmount.toFixed(2)),
-                overdueMethod,
-                paymentStatus: "PAID",
-            });
+    // The methods of the fees picked for settling, e.g. { extension: "Cash", overdue: null }.
+    const pickedMethods = () => ({
+        extension: settling.extension ? methods.extension : null,
+        overdue: settling.overdue ? methods.overdue : null,
+    });
+
+    const handleConfirmSave = async () => {
+        if (isSaving) return;
+        setIsConfirmOpen(false);
+
+        if (isCompleteMode) {
+            setIsSaving(true);
+            setCompleteError("");
+            try {
+                // The page settles the picked fees first, then marks the rental Completed.
+                await onComplete(payment, pickedMethods());
+                onClose?.();
+            } catch (err) {
+                setSettling(notSettling);
+                setCompleteError(err.message);
+            } finally {
+                setIsSaving(false);
+            }
+            return;
         }
 
-        setIsConfirmOpen(false);
-        onClose?.();
+        if (!isSettlingAny) {
+            onClose?.();
+            return;
+        }
+
+        setIsSaving(true);
+        let current = null;
+        try {
+            // Each settled fee is added to Amount Paid on the server.
+            for (const {kind} of feeKinds) {
+                if (!settling[kind]) continue;
+                current = kind;
+                await onSettleFee?.(payment.id, kind, methods[kind]);
+            }
+            onClose?.();
+        } catch (err) {
+            // Server errors (e.g. fee already settled) show under that fee's method.
+            setSettling(notSettling);
+            setErrors((prev) => ({...prev, [current]: err.message}));
+        } finally {
+            setIsSaving(false);
+        }
     };
+
+    const confirmDetails = isSettlingAny && (
+        <dl className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm tabular-nums">
+            {feeKinds
+                .filter(({kind}) => settling[kind])
+                .map(({kind, label}) => (
+                    <div key={kind} className="flex justify-between">
+                        <dt className="text-slate-500">{label}</dt>
+                        <dd className="font-medium text-slate-900">
+                            {formatCurrency(balances[kind])} via {methods[kind]}
+                        </dd>
+                    </div>
+                ))}
+            <div className="flex justify-between">
+                <dt className="text-slate-500">Amount paid</dt>
+                <dd className="font-medium text-slate-900">
+                    {formatCurrency(recordedAmountPaid)} → {formatCurrency(amountPaid)}
+                </dd>
+            </div>
+            <div className="flex justify-between">
+                <dt className="text-slate-500">Status</dt>
+                <dd className={`font-medium ${remaining === 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                    {remaining === 0 ? "Paid" : "Partial"}
+                </dd>
+            </div>
+        </dl>
+    );
 
     return (
         <div
@@ -306,13 +498,16 @@ export default function UpdatePaymentDrawer({
                                 Update Payment
                             </h2>
                             {payment && (
-                                <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                                <span
+                                    className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
                                     {formatPaymentId(payment.id)}
                                 </span>
                             )}
                         </div>
                         <p className="text-xs text-slate-500">
-                            Review the transaction and settle any overdue fee.
+                            {isCompleteMode
+                                ? "Settle any extension or overdue fee, then complete the rental."
+                                : "Review the transaction and settle any extension or overdue fee."}
                         </p>
                     </div>
                 </div>
@@ -358,7 +553,7 @@ export default function UpdatePaymentDrawer({
                         </div>
 
                         {/* Base Amount & Amount Paid */}
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                             <div className="space-y-1.5">
                                 <label
                                     htmlFor="update-payment-base"
@@ -375,21 +570,7 @@ export default function UpdatePaymentDrawer({
                                 />
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label
-                                    htmlFor="update-payment-paid"
-                                    className="block text-sm font-medium leading-none text-slate-900"
-                                >
-                                    Amount Paid
-                                </label>
-                                <input
-                                    id="update-payment-paid"
-                                    type="text"
-                                    value={formatCurrency(amountPaid)}
-                                    disabled
-                                    className={disabledInputClass}
-                                />
-                            </div>
+
                         </div>
 
                         {/* Method */}
@@ -399,88 +580,44 @@ export default function UpdatePaymentDrawer({
                             </label>
                             <PaymentMethodDropdown
                                 value={payment?.paymentMethod ?? "Cash"}
-                                onChange={() => {}}
+                                onChange={() => {
+                                }}
                                 disabled
                             />
                         </div>
 
-                        {/* Overdue Fee + Settle Fee */}
-                        <div className="space-y-1.5">
+                        {/* Extension Fee and Overdue Fee, each with Settle Fee and its method */}
+                        {feeKinds.map((feeKind) => (
+                            <FeeSection
+                                key={feeKind.kind}
+                                {...feeKind}
+                                fee={Number(payment?.[`${feeKind.kind}Fee`] || 0)}
+                                balance={balances[feeKind.kind]}
+                                isSettling={settling[feeKind.kind]}
+                                method={methods[feeKind.kind]}
+                                error={errors[feeKind.kind]}
+                                onMethodChange={(method) => handleMethodChange(feeKind.kind, method)}
+                                onToggle={() => handleToggle(feeKind.kind)}
+                            />
+                        ))}
+
+                        {/* Amount Paid & Total Amount */}
+                        <div className="space-y-4 border-t border-slate-200 pt-4">
                             <label
-                                htmlFor="update-payment-overdue"
+                                htmlFor="update-payment-paid"
                                 className="block text-sm font-medium leading-none text-slate-900"
                             >
-                                Overdue Fee
+                                Amount Paid
                             </label>
-                            <div className="flex gap-2.5">
-                                <input
-                                    id="update-payment-overdue"
-                                    type="text"
-                                    value={formatCurrency(displayedOverdueFee)}
-                                    disabled
-                                    className={`${disabledBaseClass} font-medium ${
-                                        hasUnsettledFee && !isFeeSettled
-                                            ? "text-rose-600"
-                                            : "text-slate-500"
-                                    }`}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleSettleFee}
-                                    disabled={!hasUnsettledFee}
-                                    className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition-colors focus:ring-2 focus:outline-none ${
-                                        !hasUnsettledFee
-                                            ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
-                                            : isFeeSettled
-                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus:ring-emerald-500/20"
-                                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-950/10"
-                                    }`}
-                                >
-                                    {(isFeeSettled || isAlreadySettled) && (
-                                        <svg
-                                            width="14"
-                                            height="14"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2.2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                        >
-                                            <path d="M20 6 9 17l-5-5" />
-                                        </svg>
-                                    )}
-                                    {isFeeSettled || isAlreadySettled ? "Settled" : "Settle Fee"}
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Method for Overdue */}
-                        <div className="space-y-1.5">
-                            <label className="block text-sm font-medium leading-none text-slate-900">
-                                Method for Overdue
-                            </label>
-                            <PaymentMethodDropdown
-                                value={overdueMethod}
-                                onChange={(method) => {
-                                    setOverdueMethod(method);
-                                    setError("");
-                                }}
-                                disabled={!hasUnsettledFee || isFeeSettled}
-                                invalid={Boolean(error)}
-                                ariaDescribedBy={error ? "update-payment-overdue-method-error" : undefined}
-                                placeholder={
-                                    overdueFee > 0 ? "Select a method" : "No overdue fee"
-                                }
-                            />
-                            <FieldError
-                                id="update-payment-overdue-method-error"
-                                message={error}
+                            <input
+                                id="update-payment-paid"
+                                type="text"
+                                value={formatCurrency(amountPaid)}
+                                disabled
+                                className={disabledInputClass}
                             />
                         </div>
-
-                        {/* Total Amount */}
-                        <div className="space-y-1.5">
+                        <div className="space-y-1.5 ">
                             <label
                                 htmlFor="update-payment-total"
                                 className="block text-sm font-medium leading-none text-slate-900"
@@ -495,7 +632,10 @@ export default function UpdatePaymentDrawer({
                                 className={`${disabledBaseClass} font-semibold text-slate-900`}
                             />
                         </div>
+
                     </div>
+
+                    <FieldError id="update-payment-complete-error" message={completeError}/>
 
                     {/* Centered Footer Actions */}
                     <div className="mt-6 flex items-center justify-center gap-3 pt-5">
@@ -508,46 +648,42 @@ export default function UpdatePaymentDrawer({
                         </button>
                         <button
                             type="submit"
-                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                            disabled={isSaving || (isCompleteMode && !canComplete)}
+                            aria-describedby={
+                                isCompleteMode && !canComplete ? "update-payment-complete-hint" : undefined
+                            }
+                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 disabled:hover:bg-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
-                            Save changes
+                            {isSaving ? "Saving…" : isCompleteMode ? "Complete" : "Save changes"}
                         </button>
                     </div>
+                    {isCompleteMode && !canComplete && (
+                        <p id="update-payment-complete-hint" className="mt-3 text-center text-xs text-slate-500">
+                            {unsettledFees.length > 0
+                                ? `Settle the ${unsettledFees
+                                    .map(({label}) => label.toLowerCase())
+                                    .join(" and ")} to complete this rental.`
+                                : "This rental isn't fully paid yet."}
+                        </p>
+                    )}
                 </form>
             </aside>
 
             <ConfirmDialog
                 isOpen={isOpen && isConfirmOpen}
-                title="Save changes?"
+                title={isCompleteMode ? "Complete rental?" : "Save changes?"}
                 description={
-                    isFeeSettled
-                        ? `The overdue fee for ${formatPaymentId(payment?.id)} will be marked as settled.`
-                        : `There are no changes to save for ${formatPaymentId(payment?.id)}.`
+                    isCompleteMode
+                        ? `${formatRentalId(payment?.rentalId)} will be marked Completed and its bike becomes Available.`
+                        : isSettlingAny
+                            ? `The picked fees for ${formatPaymentId(payment?.id)} will be marked as settled.`
+                            : `There are no changes to save for ${formatPaymentId(payment?.id)}.`
                 }
-                confirmLabel="Save changes"
+                confirmLabel={isCompleteMode ? "Complete" : "Save changes"}
                 onConfirm={handleConfirmSave}
                 onCancel={closeConfirm}
             >
-                {isFeeSettled && (
-                    <dl className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm tabular-nums">
-                        <div className="flex justify-between">
-                            <dt className="text-slate-500">Overdue fee</dt>
-                            <dd className="font-medium text-slate-900">
-                                {formatCurrency(overdueFee)} via {overdueMethod}
-                            </dd>
-                        </div>
-                        <div className="flex justify-between">
-                            <dt className="text-slate-500">Amount paid</dt>
-                            <dd className="font-medium text-slate-900">
-                                {formatCurrency(recordedAmountPaid)} → {formatCurrency(totalAmount)}
-                            </dd>
-                        </div>
-                        <div className="flex justify-between">
-                            <dt className="text-slate-500">Status</dt>
-                            <dd className="font-medium text-emerald-600">Paid</dd>
-                        </div>
-                    </dl>
-                )}
+                {confirmDetails}
             </ConfirmDialog>
         </div>
     );

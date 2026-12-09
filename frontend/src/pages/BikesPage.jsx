@@ -1,81 +1,12 @@
-import {useState, useMemo} from "react";
+import {useState, useMemo, useEffect, useCallback} from "react";
 import {Search} from "lucide-react";
 import Header from "../components/Header.jsx";
 import BikeTable from "../components/BikeTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import AddBikeDrawer from "../components/AddBikeDrawer.jsx";
 import UpdateBikeDrawer from "../components/UpdateBikeDrawer.jsx";
-
-const initialCategories = [
-    {
-        id: 1,
-        name: "Mountain Bike",
-        description: "Trail and off-road bikes with suspension and rugged tires",
-    },
-    {
-        id: 2,
-        name: "Road Bike",
-        description: "Lightweight drop-bar bikes built for paved roads and speed",
-    },
-    {
-        id: 3,
-        name: "City Cruiser",
-        description: "Upright, comfortable bikes suited for casual city rides",
-    },
-];
-
-const initialBikes = [
-    {
-        id: 1,
-        categoryId: 1,
-        name: "Trailblazer Pro",
-        brand: "Trek",
-        model: "Marlin 7",
-        hourlyRate: 120.0,
-        dailyRate: 650.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 2,
-        categoryId: 2,
-        name: "Velocity Aero",
-        brand: "Specialized",
-        model: "Allez E5",
-        hourlyRate: 150.0,
-        dailyRate: 800.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 3,
-        categoryId: 1,
-        name: "Ridge Runner",
-        brand: "Giant",
-        model: "Talon 2",
-        hourlyRate: 110.0,
-        dailyRate: 600.0,
-        status: "RENTED",
-    },
-    {
-        id: 4,
-        categoryId: 3,
-        name: "Breeze Commuter",
-        brand: "Polygon",
-        model: "Path 2",
-        hourlyRate: 90.0,
-        dailyRate: 480.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 5,
-        categoryId: 1,
-        name: "Summit Hardtail",
-        brand: "Cannondale",
-        model: "Trail 5",
-        hourlyRate: 125.0,
-        dailyRate: 675.0,
-        status: "MAINTENANCE",
-    },
-];
+import PageNotice from "../components/PageNotice.jsx";
+import {bikesApi, categoriesApi} from "../utils/api.js";
 
 const statusOptions = [
     {value: "ALL", label: "All", dot: "bg-slate-400"},
@@ -85,27 +16,55 @@ const statusOptions = [
 ];
 
 export default function BikesPage() {
-    const [bikes, setBikes] = useState(initialBikes);
-    const [categories] = useState(initialCategories);
+    const [bikes, setBikes] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("ALL");
     const [categoryFilter, setCategoryFilter] = useState("ALL");
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [selectedBikeForEdit, setSelectedBikeForEdit] = useState(null);
 
+    // Bikes come back newest first, so new records show at the top.
+    const loadData = useCallback(
+        () =>
+            Promise.all([bikesApi.list(), categoriesApi.list()]).then(
+                ([bikeList, categoryList]) => {
+                    setBikes(bikeList);
+                    setCategories(categoryList);
+                    setLoadError("");
+                }
+            ),
+        []
+    );
 
-    const handleAddBike = (newBikeData) => {
-        setBikes((prev) => {
-            const nextId =
-                prev.length > 0 ? Math.max(...prev.map((b) => Number(b.id) || 0)) + 1 : 1;
-            return [{id: nextId, ...newBikeData}, ...prev];
-        });
+    const refresh = useCallback(
+        () =>
+            loadData()
+                .catch((err) => setLoadError(err.message))
+                .finally(() => setIsLoading(false)),
+        [loadData]
+    );
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    const handleRetry = () => {
+        setIsLoading(true);
+        refresh();
     };
 
-    const handleUpdateBike = (updatedBike) => {
-        setBikes((prev) =>
-            prev.map((item) => (item.id === updatedBike.id ? updatedBike : item))
-        );
+    // The drawers wait for these; a rejected promise shows the server's errors in the form.
+    const handleAddBike = async (newBikeData) => {
+        await bikesApi.create(newBikeData);
+        refresh();
+    };
+
+    const handleUpdateBike = async (updatedBike) => {
+        await bikesApi.update(updatedBike.id, updatedBike);
+        refresh();
     };
 
     const categoryOptions = useMemo(
@@ -219,11 +178,19 @@ export default function BikesPage() {
                         </div>
                     </div>
 
-                    <BikeTable
-                        bikes={filteredBikes}
-                        categories={categories}
-                        onEditBike={(bike) => setSelectedBikeForEdit(bike)}
+                    <PageNotice
+                        isLoading={isLoading}
+                        message={loadError}
+                        onRetry={handleRetry}
                     />
+
+                    {!isLoading && (
+                        <BikeTable
+                            bikes={filteredBikes}
+                            categories={categories}
+                            onEditBike={(bike) => setSelectedBikeForEdit(bike)}
+                        />
+                    )}
                     <AddBikeDrawer
                         isOpen={isDrawerOpen}
                         onClose={() => setIsDrawerOpen(false)}

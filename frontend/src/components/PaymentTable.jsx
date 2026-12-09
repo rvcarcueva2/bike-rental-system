@@ -33,10 +33,11 @@ export default function PaymentTable({ payments = [], onEditPayment }) {
                         <th className="h-11 px-6 font-medium">Transaction ID</th>
                         <th className="h-11 px-6 font-medium">Customer Name</th>
                         <th className="h-11 px-6 text-right font-medium">Base Amount</th>
+                        <th className="h-11 px-6 text-right font-medium">Extension Fee</th>
                         <th className="h-11 px-6 text-right font-medium">Overdue Fee</th>
                         <th className="h-11 px-6 text-right font-medium">Total Amount</th>
                         <th className="h-11 px-6 font-medium">Payment Status</th>
-                        <th className="h-11 px-6 text-center font-medium">Actions</th>
+                        <th className="h-11 px-6 text-center font-medium">Action</th>
                     </tr>
                     </thead>
 
@@ -44,7 +45,7 @@ export default function PaymentTable({ payments = [], onEditPayment }) {
                     {payments.length === 0 ? (
                         <tr>
                             <td
-                                colSpan={7}
+                                colSpan={8}
                                 className="p-8 text-center text-sm text-slate-500"
                             >
                                 No payment transactions found.
@@ -69,6 +70,17 @@ export default function PaymentTable({ payments = [], onEditPayment }) {
                                     </td>
                                     <td className="p-4 px-6 text-right text-slate-700 tabular-nums">
                                         {formatCurrency(payment.baseAmount)}
+                                    </td>
+                                    <td className="p-4 px-6 text-right tabular-nums">
+                                            <span
+                                                className={
+                                                    Number(payment.extensionFee || 0) > 0
+                                                        ? "font-medium text-amber-600"
+                                                        : "text-slate-500"
+                                                }
+                                            >
+                                                {formatCurrency(payment.extensionFee)}
+                                            </span>
                                     </td>
                                     <td className="p-4 px-6 text-right tabular-nums">
                                             <span

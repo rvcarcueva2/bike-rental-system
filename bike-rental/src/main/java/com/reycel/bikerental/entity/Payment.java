@@ -31,8 +31,24 @@ public class Payment {
     @Column(name = "base_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal baseAmount;
 
+    // Added when a paid rental's expected return moves later: hourly rate x extra hours.
+    @Column(name = "extension_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal extensionFee = new BigDecimal("0.00");
+
+    /** How much of the extension fee has been paid (part of amountPaid). */
+    @Column(name = "extension_paid", nullable = false, precision = 10, scale = 2)
+    private BigDecimal extensionPaid = new BigDecimal("0.00");
+
+    @Convert(converter = PaymentMethod.DbConverter.class)
+    @Column(name = "extension_method")
+    private PaymentMethod extensionMethod;
+
     @Column(name = "overdue_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal overdueFee = new BigDecimal("0.00");
+
+    /** How much of the overdue fee has been paid (part of amountPaid). */
+    @Column(name = "overdue_paid", nullable = false, precision = 10, scale = 2)
+    private BigDecimal overduePaid = new BigDecimal("0.00");
 
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
@@ -55,14 +71,38 @@ public class Payment {
     @Column(name = "paid_at", nullable = false)
     private LocalDateTime paidAt;
 
-    /** Keeps total = base + overdue fee and the status in step with the amounts. */
+    /** Keeps total = base + extension fee + overdue fee and the status in step with the amounts. */
     public void recalculate() {
-        totalAmount = baseAmount.add(overdueFee);
+        totalAmount = baseAmount.add(extensionFee).add(overdueFee);
         paymentStatus = PaymentStatus.of(amountPaid, totalAmount);
     }
 
     public BigDecimal getBalance() {
         return totalAmount.subtract(amountPaid);
+    }
+
+    public BigDecimal getExtensionBalance() {
+        return extensionFee.subtract(extensionPaid);
+    }
+
+    public BigDecimal getOverdueBalance() {
+        return overdueFee.subtract(overduePaid);
+    }
+
+    /** Pays the rest of the extension fee: it's added to the amount paid. */
+    public void settleExtension(PaymentMethod method) {
+        amountPaid = amountPaid.add(getExtensionBalance());
+        extensionPaid = extensionFee;
+        extensionMethod = method;
+        recalculate();
+    }
+
+    /** Pays the rest of the overdue fee: it's added to the amount paid. */
+    public void settleOverdue(PaymentMethod method) {
+        amountPaid = amountPaid.add(getOverdueBalance());
+        overduePaid = overdueFee;
+        overdueMethod = method;
+        recalculate();
     }
 
     public Integer getId() {
@@ -85,8 +125,32 @@ public class Payment {
         this.baseAmount = baseAmount;
     }
 
+    public BigDecimal getExtensionFee() {
+        return extensionFee;
+    }
+
+    public void setExtensionFee(BigDecimal extensionFee) {
+        this.extensionFee = extensionFee;
+    }
+
+    public BigDecimal getExtensionPaid() {
+        return extensionPaid;
+    }
+
+    public PaymentMethod getExtensionMethod() {
+        return extensionMethod;
+    }
+
+    public void setExtensionMethod(PaymentMethod extensionMethod) {
+        this.extensionMethod = extensionMethod;
+    }
+
     public BigDecimal getOverdueFee() {
         return overdueFee;
+    }
+
+    public BigDecimal getOverduePaid() {
+        return overduePaid;
     }
 
     public void setOverdueFee(BigDecimal overdueFee) {

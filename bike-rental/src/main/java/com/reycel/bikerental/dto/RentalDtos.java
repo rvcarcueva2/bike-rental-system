@@ -12,6 +12,7 @@ import com.reycel.bikerental.entity.PaymentStatus;
 import com.reycel.bikerental.entity.Rental;
 import com.reycel.bikerental.entity.RentalStatus;
 import com.reycel.bikerental.util.Codes;
+import com.reycel.bikerental.util.OverdueFees;
 
 public final class RentalDtos {
 
@@ -69,7 +70,9 @@ public final class RentalDtos {
             LocalDateTime actualReturnDate,
             BigDecimal totalAmount,
             RentalStatus status,
-            PaymentStatus paymentStatus
+            PaymentStatus paymentStatus,
+            // How late the bike came back (0 if on time or not returned).
+            long minutesLate
     ) {
 
         public static RentalResponse from(Rental rental, PaymentStatus paymentStatus) {
@@ -87,7 +90,8 @@ public final class RentalDtos {
                     rental.getActualReturnDate(),
                     rental.getTotalAmount(),
                     rental.getStatus(),
-                    paymentStatus == null ? PaymentStatus.UNPAID : paymentStatus);
+                    paymentStatus == null ? PaymentStatus.UNPAID : paymentStatus,
+                    OverdueFees.minutesLate(rental.getExpectedReturnDate(), rental.getActualReturnDate()));
         }
     }
 }

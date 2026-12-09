@@ -1,6 +1,10 @@
 import {useState, useRef, useEffect} from "react";
 import FieldError from "./FieldError.jsx";
 import { fieldBorderClass, dropdownBorderClass } from "../utils/formStyles.js";
+import { toFormErrors } from "../utils/api.js";
+
+// Fields that show their own error; other server errors (e.g. status) appear above the buttons.
+const inlineFields = ["name", "categoryId", "brand", "model", "hourlyRate"];
 
 function CategoryDropdown({value, onChange, categories = [], invalid = false}) {
     const [isOpen, setIsOpen] = useState(false);
@@ -266,6 +270,7 @@ export default function UpdateBikeDrawer({
                                          }) {
     const [formData, setFormData] = useState(emptyForm);
     const [errors, setErrors] = useState({});
+    const [isSaving, setIsSaving] = useState(false);
 
     const updateField = (field, value) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
@@ -287,6 +292,7 @@ export default function UpdateBikeDrawer({
                 status: bike.status ?? "AVAILABLE",
             });
             setErrors({});
+            setIsSaving(false);
         }
     }
 
@@ -301,7 +307,7 @@ export default function UpdateBikeDrawer({
         return () => document.removeEventListener("keydown", handleEscape);
     }, [isOpen, onClose]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (!bike) return;
 
@@ -320,17 +326,23 @@ export default function UpdateBikeDrawer({
             return;
         }
 
-        onUpdateBike?.({
-            ...bike,
-            categoryId: Number(formData.categoryId),
-            name: formData.name.trim(),
-            brand: formData.brand.trim(),
-            model: formData.model.trim(),
-            hourlyRate: hourly,
-            status: formData.status,
-        });
-
-        onClose?.();
+        setIsSaving(true);
+        try {
+            await onUpdateBike?.({
+                ...bike,
+                categoryId: Number(formData.categoryId),
+                name: formData.name.trim(),
+                brand: formData.brand.trim(),
+                model: formData.model.trim(),
+                hourlyRate: hourly,
+                status: formData.status,
+            });
+            onClose?.();
+        } catch (err) {
+            setErrors(toFormErrors(err, inlineFields));
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -515,6 +527,8 @@ export default function UpdateBikeDrawer({
                         </div>
                     </div>
 
+                    <FieldError id="update-bike-form-error" message={errors.form} />
+
                     {/* Centered Footer Actions */}
                     <div className="mt-6 flex items-center justify-center gap-3 pt-5">
                         <button
@@ -526,9 +540,10 @@ export default function UpdateBikeDrawer({
                         </button>
                         <button
                             type="submit"
-                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                            disabled={isSaving}
+                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
-                            Save changes
+                            {isSaving ? "Saving…" : "Save changes"}
                         </button>
                     </div>
                 </form>

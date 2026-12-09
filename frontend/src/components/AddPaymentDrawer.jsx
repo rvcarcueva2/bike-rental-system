@@ -1,6 +1,10 @@
 import {useState, useRef, useEffect, useMemo} from "react";
 import FieldError from "./FieldError.jsx";
 import {fieldBorderClass, dropdownBorderClass} from "../utils/formStyles.js";
+import {toFormErrors} from "../utils/api.js";
+
+// Fields that show their own error; others (e.g. payment method) appear above the buttons.
+const inlineFields = ["rentalId", "amountPaid"];
 
 const paymentMethods = [
     {value: "Cash", label: "Cash", description: "Over-the-counter cash payment"},
@@ -150,8 +154,6 @@ function RentalSearchDropdown({value, onChange, rentals = [], invalid = false}) 
                     ) : (
                         filteredRentals.map((rental) => {
                             const isSelected = Number(rental.id) === Number(value);
-                            const hours = Number(rental.hours || 1);
-                            const rate = Number(rental.hourlyRate || 0);
 
                             return (
                                 <button
@@ -175,8 +177,8 @@ function RentalSearchDropdown({value, onChange, rentals = [], invalid = false}) 
                                             {formatRentalCode(rental.id)} • {formatStatus(rental.status)}
                                         </div>
                                         <div className="truncate text-xs font-normal text-slate-400 tabular-nums">
-                                            {rental.customerName} • {formatBikeCode(rental.bikeId)} ({hours}h ×
-                                            ₱{rate.toFixed(0)}/hr)
+                                            {rental.customerName} • {formatBikeCode(rental.bikeId)} •{" "}
+                                            {formatCurrency(rental.totalAmount)}
                                         </div>
                                     </div>
 
@@ -324,15 +326,8 @@ function PaymentMethodDropdown({value, onChange}) {
     );
 }
 
-const computeBaseFromRental = (rental) => {
-    if (!rental) return 0;
-    const rate = Number(rental.hourlyRate);
-    const hours = Number(rental.hours);
-    if (!Number.isNaN(rate) && !Number.isNaN(hours) && rate > 0 && hours > 0) {
-        return Number((rate * hours).toFixed(2));
-    }
-    return Number(rental.baseAmount ?? rental.totalAmount ?? 0);
-};
+// The payment's base amount is the rental's total, which the server works out (hourly rate × hours).
+const computeBaseFromRental = (rental) => Number(rental?.totalAmount ?? 0);
 
 const formatCurrency = (amount) =>
     `₱${Number(amount || 0).toLocaleString("en-PH", {
@@ -342,12 +337,6 @@ const formatCurrency = (amount) =>
 
 const disabledInputClass =
     "h-10 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-500 tabular-nums focus:outline-none";
-
-const getPaymentStatus = (paid, total) => {
-    if (paid >= total) return "PAID";
-    if (paid > 0) return "PARTIAL";
-    return "UNPAID";
-};
 
 // The form opens empty; picking a rental fills in its customer and amounts.
 const emptyForm = {
@@ -377,6 +366,7 @@ export default function AddPaymentDrawer({
     const [formData, setFormData] = useState(emptyForm);
     const [paymentMethod, setPaymentMethod] = useState("Cash");
     const [errors, setErrors] = useState({});
+    const [isSaving, setIsSaving] = useState(false);
     const [wasOpen, setWasOpen] = useState(false);
 
     // Reset the form each time the drawer opens.
@@ -386,6 +376,7 @@ export default function AddPaymentDrawer({
             setFormData(emptyForm);
             setPaymentMethod("Cash");
             setErrors({});
+            setIsSaving(false);
         }
     }
 
@@ -418,14 +409,13 @@ export default function AddPaymentDrawer({
         setErrors({});
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         const paid = Number(formData.amountPaid);
 
         const nextErrors = {};
         if (!formData.rentalId) nextErrors.rentalId = "Select a rental transaction.";
-        if (!formData.customerName.trim()) nextErrors.customerName = "Enter a customer name.";
         if (formData.amountPaid === "" || Number.isNaN(paid) || paid < 0) {
             nextErrors.amountPaid = "Enter a valid amount.";
         } else if (formData.rentalId && paid > totalAmount) {
@@ -436,32 +426,20 @@ export default function AddPaymentDrawer({
             return;
         }
 
-        const matchedRental = payableRentals.find(
-            (r) => Number(r.id) === Number(formData.rentalId)
-        );
-
-        onConfirmPayment?.({
-            rentalId: Number(formData.rentalId),
-            bikeId: matchedRental?.bikeId ?? null,
-            customerName: formData.customerName.trim(),
-            baseAmount: Number(Number(formData.baseAmount).toFixed(2)),
-            overdueFee: Number(Number(formData.overdueFee).toFixed(2)),
-            totalAmount: Number(totalAmount.toFixed(2)),
-            amountPaid: Number(paid.toFixed(2)),
-            paymentMethod,
-            paymentStatus: getPaymentStatus(paid, totalAmount),
-            paidAt: new Intl.DateTimeFormat("en-US", {
-                timeZone: "Asia/Manila",
-                month: "short",
-                day: "2-digit",
-                year: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: true,
-            }).format(new Date()),
-        });
-
-        onClose?.();
+        setIsSaving(true);
+        try {
+            // The server takes the base amount from the rental and works out the status.
+            await onConfirmPayment?.({
+                rentalId: Number(formData.rentalId),
+                amountPaid: Number(paid.toFixed(2)),
+                paymentMethod,
+            });
+            onClose?.();
+        } catch (err) {
+            setErrors(toFormErrors(err, inlineFields));
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -535,17 +513,15 @@ export default function AddPaymentDrawer({
                             >
                                 Customer Name
                             </label>
+                            {/* Read-only: the payment uses the rental's customer. */}
                             <input
                                 id="payment-customer"
                                 type="text"
                                 value={formData.customerName}
-                                onChange={(e) => updateField("customerName", e.target.value)}
-                                placeholder="e.g. Juan Dela Cruz"
-                                aria-invalid={Boolean(errors.customerName)}
-                                aria-describedby={errors.customerName ? "payment-customer-error" : undefined}
-                                className={`h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:ring-2 focus:outline-none ${fieldBorderClass(Boolean(errors.customerName))}`}
+                                placeholder="Filled from the rental"
+                                disabled
+                                className={disabledInputClass}
                             />
-                            <FieldError id="payment-customer-error" message={errors.customerName}/>
                         </div>
 
                         {/* Base Amount & Amount Paid */}
@@ -626,6 +602,8 @@ export default function AddPaymentDrawer({
                         </div>
                     </div>
 
+                    <FieldError id="add-payment-form-error" message={errors.form} />
+
                     {/* Centered Footer Actions */}
                     <div className="mt-6 flex items-center justify-center gap-3 pt-5">
                         <button
@@ -637,9 +615,10 @@ export default function AddPaymentDrawer({
                         </button>
                         <button
                             type="submit"
-                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                            disabled={isSaving}
+                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
-                            Confirm
+                            {isSaving ? "Saving…" : "Confirm"}
                         </button>
                     </div>
                 </form>

@@ -1,5 +1,6 @@
 package com.reycel.bikerental.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.data.domain.Sort;
@@ -19,4 +20,6 @@ public interface RentalRepository extends JpaRepository<Rental, Integer> {
 
     @EntityGraph(attributePaths = "bike")
     List<Rental> findAllByStatus(RentalStatus status, Sort sort);
+
+    List<Rental> findAllByStatusAndExpectedReturnDateBefore(RentalStatus status, LocalDateTime time);
 }

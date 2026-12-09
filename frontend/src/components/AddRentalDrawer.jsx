@@ -2,8 +2,12 @@ import { useState, useEffect } from "react";
 import BikeDropdown from "./BikeDropdown.jsx";
 import FieldError from "./FieldError.jsx";
 import { fieldBorderClass } from "../utils/formStyles.js";
+import { toFormErrors } from "../utils/api.js";
+import { partsToIso } from "../utils/dates.js";
 
-const formatBikeCode = (id) => `BK-${String(id).padStart(3, "0")}`;
+// Fields that show their own error; server field names map onto them.
+const inlineFields = ["customerName", "bikeId", "expectedReturnTimePart"];
+const serverFieldMap = { expectedReturnDate: "expectedReturnTimePart" };
 
 const formatManilaParts = (dateObj) => {
     const datePart = new Intl.DateTimeFormat("en-US", {
@@ -22,13 +26,6 @@ const formatManilaParts = (dateObj) => {
     }).format(dateObj);
 
     return { datePart, timePart };
-};
-
-const combineDateTime = (date, time) => {
-    const d = date.trim();
-    const t = time.trim();
-    if (!d && !t) return "";
-    return [d, t].filter(Boolean).join(" ");
 };
 
 const createInitialForm = (bikes) => {
@@ -61,10 +58,13 @@ export default function AddRentalDrawer({
         createInitialForm(availableBikes)
     );
     const [errors, setErrors] = useState({});
+    const [isSaving, setIsSaving] = useState(false);
 
     const updateField = (field, value) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
-        setErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+        setErrors((prev) =>
+            prev[field] || prev.form ? { ...prev, [field]: "", form: "" } : prev
+        );
     };
 
     // Reset the form each time the drawer opens.
@@ -75,6 +75,7 @@ export default function AddRentalDrawer({
         if (isOpen) {
             setFormData(createInitialForm(availableBikes));
             setErrors({});
+            setIsSaving(false);
         }
     }
 
@@ -89,53 +90,46 @@ export default function AddRentalDrawer({
         return () => document.removeEventListener("keydown", handleEscape);
     }, [isOpen, onClose]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
+
+        // The API takes ISO date-times; the server works out the total from the bike's hourly rate.
+        const rentalDate = partsToIso(formData.rentalDatePart, formData.rentalTimePart);
+        const expectedReturnDate = partsToIso(
+            formData.expectedReturnDatePart,
+            formData.expectedReturnTimePart
+        );
 
         const nextErrors = {};
         if (!formData.customerName.trim()) {
             nextErrors.customerName = "Enter a customer name.";
         }
         if (!formData.bikeId) nextErrors.bikeId = "Select a bike.";
-        if (
-            !formData.expectedReturnDatePart.trim() ||
-            !formData.expectedReturnTimePart.trim()
-        ) {
+        if (!formData.expectedReturnTimePart.trim()) {
             nextErrors.expectedReturnTimePart = "Enter the expected return time.";
+        } else if (!expectedReturnDate) {
+            nextErrors.expectedReturnTimePart = "Enter a time like 10:00 AM.";
         }
+        if (!rentalDate) nextErrors.form = "Enter the rental time like 9:00 AM.";
         if (Object.keys(nextErrors).length > 0) {
             setErrors(nextErrors);
             return;
         }
 
-        const chosenBike = availableBikes.find(
-            (b) => Number(b.id) === Number(formData.bikeId)
-        );
-
-        const rentalDate = combineDateTime(
-            formData.rentalDatePart,
-            formData.rentalTimePart
-        );
-        const expectedReturnDate = combineDateTime(
-            formData.expectedReturnDatePart,
-            formData.expectedReturnTimePart
-        );
-
-        onAddRental?.({
-            customerName: formData.customerName.trim(),
-            bikeId: Number(formData.bikeId),
-            bikeName: chosenBike
-                ? `${chosenBike.name} (${formatBikeCode(chosenBike.id)})`
-                : formatBikeCode(formData.bikeId),
-            rentalDate,
-            expectedReturnDate,
-            actualReturnDate: null,
-            totalAmount: Number(chosenBike?.hourlyRate || 0),
-            paymentStatus: "PAID",
-            status: "PENDING",
-        });
-
-        onClose?.();
+        setIsSaving(true);
+        try {
+            await onAddRental?.({
+                customerName: formData.customerName.trim(),
+                bikeId: Number(formData.bikeId),
+                rentalDate,
+                expectedReturnDate,
+            });
+            onClose?.();
+        } catch (err) {
+            setErrors(toFormErrors(err, inlineFields, serverFieldMap));
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -296,6 +290,8 @@ export default function AddRentalDrawer({
                         </div>
                     </div>
 
+                    <FieldError id="add-rental-form-error" message={errors.form} />
+
                     {/* Centered Footer Actions */}
                     <div className="mt-6 flex items-center justify-center gap-3 pt-5">
                         <button
@@ -307,9 +303,10 @@ export default function AddRentalDrawer({
                         </button>
                         <button
                             type="submit"
-                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                            disabled={isSaving}
+                            className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
-                            Add rental
+                            {isSaving ? "Saving…" : "Add rental"}
                         </button>
                     </div>
                 </form>

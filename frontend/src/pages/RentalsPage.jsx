@@ -1,244 +1,87 @@
-import {useState, useMemo} from "react";
+import {useState, useMemo, useEffect, useCallback} from "react";
+import {useNavigate} from "react-router-dom";
 import Header from "../components/Header.jsx";
 import RentalTable from "../components/RentalTable.jsx";
 import FilterSelect from "../components/FilterSelect.jsx";
 import AddRentalDrawer from "../components/AddRentalDrawer.jsx";
 import UpdateRentalDrawer from "../components/UpdateRentalDrawer.jsx";
-
-const initialBikes = [
-    {
-        id: 1,
-        categoryId: 1,
-        name: "Trailblazer Pro",
-        brand: "Trek",
-        model: "Marlin 7",
-        hourlyRate: 120.0,
-        dailyRate: 650.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 2,
-        categoryId: 2,
-        name: "Velocity Aero",
-        brand: "Specialized",
-        model: "Allez E5",
-        hourlyRate: 150.0,
-        dailyRate: 800.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 3,
-        categoryId: 1,
-        name: "Ridge Runner",
-        brand: "Giant",
-        model: "Talon 2",
-        hourlyRate: 110.0,
-        dailyRate: 600.0,
-        status: "RENTED",
-    },
-    {
-        id: 4,
-        categoryId: 3,
-        name: "Breeze Commuter",
-        brand: "Polygon",
-        model: "Path 2",
-        hourlyRate: 90.0,
-        dailyRate: 480.0,
-        status: "AVAILABLE",
-    },
-    {
-        id: 5,
-        categoryId: 1,
-        name: "Summit Hardtail",
-        brand: "Cannondale",
-        model: "Trail 5",
-        hourlyRate: 125.0,
-        dailyRate: 675.0,
-        status: "MAINTENANCE",
-    },
-];
-
-const initialRentals = [
-    {
-        id: 1,
-        customerId: 1,
-        customerName: "Juan Dela Cruz",
-        bikeId: 1,
-        bikeName: "Trailblazer Pro (BK-001)",
-        rentalDate: "Dec 08, 2026 08:30 AM",
-        expectedReturnDate: "Dec 08, 2026 05:30 PM",
-        actualReturnDate: null,
-        totalAmount: 650.0,
-        paymentStatus: "PAID",
-        status: "ACTIVE",
-    },
-    {
-        id: 2,
-        customerId: 2,
-        customerName: "Maria Clara",
-        bikeId: 3,
-        bikeName: "Ridge Runner (BK-003)",
-        rentalDate: "Dec 07, 2026 09:00 AM",
-        expectedReturnDate: "Dec 07, 2026 06:00 PM",
-        actualReturnDate: null,
-        totalAmount: 600.0,
-        paymentStatus: "PAID",
-        status: "OVERDUE",
-    },
-    {
-        id: 3,
-        customerId: 3,
-        customerName: "Jose Rizal",
-        bikeId: 2,
-        bikeName: "Velocity Aero (BK-002)",
-        rentalDate: "Dec 08, 2026 10:15 AM",
-        expectedReturnDate: "Dec 09, 2026 10:15 AM",
-        actualReturnDate: null,
-        totalAmount: 800.0,
-        paymentStatus: "PAID",
-        status: "ACTIVE",
-    },
-    {
-        id: 4,
-        customerId: 4,
-        customerName: "Andres Bonifacio",
-        bikeId: 4,
-        bikeName: "Breeze Commuter (BK-004)",
-        rentalDate: "Dec 08, 2026 07:00 AM",
-        expectedReturnDate: "Dec 08, 2026 11:00 AM",
-        actualReturnDate: "Dec 08, 2026 10:50 AM",
-        totalAmount: 360.0,
-        paymentStatus: "PAID",
-        status: "RETURNED",
-    },
-    {
-        id: 5,
-        customerId: 5,
-        customerName: "Gabriela Silang",
-        bikeId: 1,
-        bikeName: "Trailblazer Pro (BK-001)",
-        rentalDate: "Dec 06, 2026 01:00 PM",
-        expectedReturnDate: "Dec 06, 2026 05:00 PM",
-        actualReturnDate: "Dec 06, 2026 04:55 PM",
-        totalAmount: 480.0,
-        paymentStatus: "PAID",
-        status: "COMPLETED",
-    },
-];
+import PageNotice from "../components/PageNotice.jsx";
+import {bikesApi, rentalsApi} from "../utils/api.js";
+import {processReturn} from "../utils/processReturn.js";
 
 const statusOptions = [
     {value: "ALL", label: "All"},
-    {value: "PENDING", label: "PENDING", dot: "bg-amber-500"},
-    {value: "ACTIVE", label: "ACTIVE", dot: "bg-blue-500"},
-    {value: "OVERDUE", label: "OVERDUE", dot: "bg-red-500"},
-    {value: "RETURNED", label: "RETURNED", dot: "bg-purple-500"},
-    {value: "COMPLETED", label: "COMPLETED", dot: "bg-emerald-500"},
+    {value: "PENDING", label: "Pending", dot: "bg-amber-500"},
+    {value: "ACTIVE", label: "Active", dot: "bg-blue-500"},
+    {value: "OVERDUE", label: "Overdue", dot: "bg-red-500"},
+    {value: "RETURNED", label: "Returned", dot: "bg-purple-500"},
+    {value: "COMPLETED", label: "Completed", dot: "bg-emerald-500"},
 ];
 
 const paymentOptions = [
     {value: "ALL", label: "All"},
-    {value: "PAID", label: "PAID", dot: "bg-emerald-500"},
-    {value: "UNPAID", label: "UNPAID", dot: "bg-amber-500"},
+    {value: "PAID", label: "Paid", dot: "bg-emerald-500"},
+    {value: "PARTIAL", label: "Partial", dot: "bg-orange-500"},
+    {value: "UNPAID", label: "Unpaid", dot: "bg-amber-500"},
 ];
 
-export default function RentalsPage({bikes: propBikes}) {
-    const [bikes, setBikes] = useState(propBikes || initialBikes);
-    const [rentals, setRentals] = useState(initialRentals);
+export default function RentalsPage() {
+    const navigate = useNavigate();
+    const [bikes, setBikes] = useState([]);
+    const [rentals, setRentals] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
-    const [statusFilter, setStatusFilter] = useState("ALL");
+    // Picked statuses; an empty list means "All".
+    const [statusFilter, setStatusFilter] = useState([]);
     const [paymentFilter, setPaymentFilter] = useState("ALL");
     const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
     const [selectedRentalForEdit, setSelectedRentalForEdit] = useState(null);
 
-    const handleAddRental = (newRentalData) => {
-        setRentals((prev) => {
-            const nextId =
-                prev.length > 0
-                    ? Math.max(...prev.map((r) => Number(r.id) || 0)) + 1
-                    : 1;
-            return [{id: nextId, ...newRentalData}, ...prev];
-        });
+    // Rentals change bike statuses on the server (Rented / Available), so both lists reload together.
+    const loadData = useCallback(
+        () =>
+            Promise.all([rentalsApi.list(), bikesApi.list()]).then(
+                ([rentalList, bikeList]) => {
+                    setRentals(rentalList);
+                    setBikes(bikeList);
+                    setLoadError("");
+                }
+            ),
+        []
+    );
 
-        // Mark assigned bike as RENTED
-        if (newRentalData.bikeId) {
-            setBikes((prev) =>
-                prev.map((b) =>
-                    Number(b.id) === Number(newRentalData.bikeId)
-                        ? {...b, status: "RENTED"}
-                        : b
-                )
-            );
-        }
+    const refresh = useCallback(
+        () =>
+            loadData()
+                .catch((err) => setLoadError(err.message))
+                .finally(() => setIsLoading(false)),
+        [loadData]
+    );
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    const handleRetry = () => {
+        setIsLoading(true);
+        refresh();
     };
 
-    const handleUpdateRental = (updatedRental) => {
-        const previousBikeId = rentals.find(
-            (item) => item.id === updatedRental.id
-        )?.bikeId;
-
-        setRentals((prev) =>
-            prev.map((item) => (item.id === updatedRental.id ? updatedRental : item))
-        );
-
-        // Bike was swapped: free the old bike and mark the new one as RENTED
-        if (
-            previousBikeId !== undefined &&
-            Number(previousBikeId) !== Number(updatedRental.bikeId)
-        ) {
-            setBikes((prev) =>
-                prev.map((b) => {
-                    if (Number(b.id) === Number(previousBikeId)) {
-                        return {...b, status: "AVAILABLE"};
-                    }
-                    if (Number(b.id) === Number(updatedRental.bikeId)) {
-                        return {...b, status: "RENTED"};
-                    }
-                    return b;
-                })
-            );
-        }
+    // The drawers wait for these; a rejected promise shows the server's errors in the form.
+    const handleAddRental = async (newRental) => {
+        await rentalsApi.create(newRental);
+        refresh();
     };
 
-    const handleReturnBike = (rental) => {
-        const nowFormatted = new Intl.DateTimeFormat("en-US", {
-            timeZone: "Asia/Manila",
-            month: "short",
-            day: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true,
-        }).format(new Date());
-
-        setRentals((prev) =>
-            prev.map((item) =>
-                item.id === rental.id
-                    ? {
-                        ...item,
-                        actualReturnDate: nowFormatted,
-                        status: "RETURNED",
-                    }
-                    : item
-            )
-        );
+    const handleUpdateRental = async (updatedRental) => {
+        await rentalsApi.update(updatedRental.id, updatedRental);
+        refresh();
     };
 
-    const handleCompleteRental = (rental) => {
-        setRentals((prev) =>
-            prev.map((item) =>
-                item.id === rental.id ? {...item, status: "COMPLETED"} : item
-            )
-        );
-
-        if (rental.bikeId) {
-            setBikes((prev) =>
-                prev.map((b) =>
-                    Number(b.id) === Number(rental.bikeId)
-                        ? {...b, status: "AVAILABLE"}
-                        : b
-                )
-            );
-        }
+    // Process Return: save the rental as Returned, then open its payment on the Payments page to complete it.
+    const handleProcessReturn = async (returnedRental) => {
+        navigate(await processReturn(returnedRental));
     };
 
     const filteredRentals = useMemo(() => {
@@ -246,7 +89,7 @@ export default function RentalsPage({bikes: propBikes}) {
 
         return rentals.filter((rental) => {
             const matchesStatus =
-                statusFilter === "ALL" || rental.status === statusFilter;
+                statusFilter.length === 0 || statusFilter.includes(rental.status);
             const matchesPayment =
                 paymentFilter === "ALL" || rental.paymentStatus === paymentFilter;
 
@@ -263,7 +106,7 @@ export default function RentalsPage({bikes: propBikes}) {
 
     return (
         <div className="min-h-screen bg-[#fcfcfc]">
-            <main className="min-h-screen pl-72">
+            <main className="min-h-screen pl-64">
                 <Header title="Rentals"/>
 
                 <div className="space-y-6 p-8">
@@ -332,6 +175,7 @@ export default function RentalsPage({bikes: propBikes}) {
                                 value={statusFilter}
                                 onChange={setStatusFilter}
                                 options={statusOptions}
+                                multiple
                                 prefix="Status"
                                 ariaLabel="Filter by rental status"
                             />
@@ -346,12 +190,18 @@ export default function RentalsPage({bikes: propBikes}) {
                         </div>
                     </div>
 
-                    <RentalTable
-                        rentals={filteredRentals}
-                        onReturnBike={handleReturnBike}
-                        onCompleteRental={handleCompleteRental}
-                        onEditRental={(rental) => setSelectedRentalForEdit(rental)}
+                    <PageNotice
+                        isLoading={isLoading}
+                        message={loadError}
+                        onRetry={handleRetry}
                     />
+
+                    {!isLoading && (
+                        <RentalTable
+                            rentals={filteredRentals}
+                            onEditRental={(rental) => setSelectedRentalForEdit(rental)}
+                        />
+                    )}
                 </div>
             </main>
 
@@ -367,6 +217,7 @@ export default function RentalsPage({bikes: propBikes}) {
                 rental={selectedRentalForEdit}
                 onClose={() => setSelectedRentalForEdit(null)}
                 onUpdateRental={handleUpdateRental}
+                onProcessReturn={handleProcessReturn}
                 bikes={bikes}
             />
         </div>
