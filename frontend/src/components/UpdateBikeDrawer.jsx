@@ -1,4 +1,7 @@
-import {useState, useRef, useEffect} from "react";
+import {useState, useRef, useEffect, useCallback} from "react";
+import {Trash2} from "lucide-react";
+import {toast} from "sonner";
+import ConfirmDialog from "./ConfirmDialog.jsx";
 import FieldError from "./FieldError.jsx";
 import { fieldBorderClass, dropdownBorderClass } from "../utils/formStyles.js";
 import { toFormErrors } from "../utils/api.js";
@@ -267,11 +270,15 @@ export default function UpdateBikeDrawer({
                                              onClose,
                                              bike,
                                              onUpdateBike,
+                                             onDeleteBike,
                                              categories = [],
                                          }) {
     const [formData, setFormData] = useState(emptyForm);
     const [errors, setErrors] = useState({});
     const [isSaving, setIsSaving] = useState(false);
+    const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
 
     const updateField = (field, value) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
@@ -294,6 +301,9 @@ export default function UpdateBikeDrawer({
             });
             setErrors({});
             setIsSaving(false);
+            setIsConfirmingDelete(false);
+            setIsDeleting(false);
+            setDeleteError("");
         }
     }
 
@@ -349,6 +359,41 @@ export default function UpdateBikeDrawer({
             setErrors(toFormErrors(err, inlineFields));
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const bikeCode = bike?.id ? `BK-${String(bike.id).padStart(3, "0")}` : "the bike";
+    const closeDeleteConfirm = useCallback(() => setIsConfirmingDelete(false), []);
+
+    // Only Available bikes can be deleted (the server checks too). Uses the saved status, not an unsaved pick.
+    const handleDeleteClick = () => {
+        if (bike?.status !== "AVAILABLE") {
+            const label = statusOptions.find((opt) => opt.value === bike?.status)?.label ?? "unknown";
+            toast.error(`${bikeCode}'s status is ${label}. Only Available bikes can be deleted.`);
+            return;
+        }
+        setDeleteError("");
+        setIsConfirmingDelete(true);
+    };
+
+    // Delete only asks for confirmation; the bike is deleted on Confirm.
+    const handleConfirmDelete = async () => {
+        if (!bike || isDeleting) return;
+        setIsConfirmingDelete(false);
+        setIsDeleting(true);
+        setDeleteError("");
+        try {
+            await saveWithToast(onDeleteBike(bike), {
+                loading: `Deleting ${bikeCode}…`,
+                success: `${bikeCode} deleted.`,
+                error: `Couldn't delete ${bikeCode}.`,
+            });
+            onClose?.();
+        } catch (err) {
+            // e.g. the bike has rental records: keep the drawer open and say why.
+            setDeleteError(err.message);
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -532,6 +577,23 @@ export default function UpdateBikeDrawer({
                                 }
                             />
                         </div>
+
+                        {/* Delete */}
+                        {onDeleteBike && (
+                            <div className="space-y-1.5 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={handleDeleteClick}
+                                    disabled={isDeleting || isSaving}
+                                    aria-describedby={deleteError ? "update-bike-delete-error" : undefined}
+                                    className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 text-sm font-medium text-red-600 transition-colors hover:border-red-300 hover:bg-red-100 focus:ring-2 focus:ring-red-500/20 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <Trash2 size={16} aria-hidden="true"/>
+                                    {isDeleting ? "Deleting…" : "Delete bike"}
+                                </button>
+                                <FieldError id="update-bike-delete-error" message={deleteError}/>
+                            </div>
+                        )}
                     </div>
 
                     <FieldError id="update-bike-form-error" message={errors.form} />
@@ -547,7 +609,7 @@ export default function UpdateBikeDrawer({
                         </button>
                         <button
                             type="submit"
-                            disabled={isSaving}
+                            disabled={isSaving || isDeleting}
                             className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
                         >
                             {isSaving ? "Saving…" : "Save changes"}
@@ -555,6 +617,16 @@ export default function UpdateBikeDrawer({
                     </div>
                 </form>
             </aside>
+
+            <ConfirmDialog
+                isOpen={isOpen && isConfirmingDelete}
+                tone="danger"
+                title={`Delete ${bikeCode}?`}
+                description={`${formData.name || "This bike"} will be removed from the fleet. This can't be undone.`}
+                confirmLabel="Delete"
+                onConfirm={handleConfirmDelete}
+                onCancel={closeDeleteConfirm}
+            />
         </div>
     );
 }

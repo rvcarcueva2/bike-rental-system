@@ -1,6 +1,7 @@
 package com.reycel.bikerental.service;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -82,12 +83,23 @@ public class BikeService {
 
     public void delete(Integer id) {
         Bike bike = getEntity(id);
+        if (bike.getStatus() != BikeStatus.AVAILABLE) {
+            throw ApiException.conflict(null,
+                    "%s's status is %s. Only Available bikes can be deleted."
+                            .formatted(Codes.bike(id), statusLabel(bike.getStatus())));
+        }
         if (rentals.existsByBikeId(id)) {
             throw ApiException.conflict(null,
                     "%s has rental records, so it can't be deleted. Set it to Maintenance instead."
                             .formatted(Codes.bike(id)));
         }
         bikes.delete(bike);
+    }
+
+    /** RENTED → "Rented", as the screens show it. */
+    private static String statusLabel(BikeStatus status) {
+        String name = status.name();
+        return name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
     }
 
     public Bike getEntity(Integer id) {

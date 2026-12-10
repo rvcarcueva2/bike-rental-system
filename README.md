@@ -15,7 +15,7 @@ The repository has two apps:
 
 ## Features
 
-- **Bikes:** add and update bikes with a category, brand, model and hourly rate. Set a bike to Available or Maintenance. Search and filter by status and category.
+- **Bikes:** add and update bikes with a category, brand, model and hourly rate. Set a bike to Available or Maintenance. Delete a bike that is Available and has never been rented; for any other bike, the drawer shows an error notification instead. Search and filter by status and category.
 - **Rentals:** rent out an available bike. The total is the hourly rate × hours, and any part of an hour counts as a full hour. Extend the expected return; if the rental is already paid, the extra hours become an extension fee.
 - **Overdue handling:** a scheduled job marks late rentals Overdue every minute. On return, the overdue fee is charged for every full interval late. The default is ₱50 for every 30 minutes, and it can be changed in Settings.
 - **Payments:** record full or partial payments by Cash, Bank Transfer or GCash. Extension and overdue fees are settled separately, each with its own method. Each payment's status is Paid, Partial or Unpaid.
@@ -188,7 +188,7 @@ All endpoints are under `/api` and require HTTP Basic credentials.
 | Settings | `GET /settings`, `PUT /settings` |
 | Account | `GET /auth/me`, `PUT /auth/password` |
 
-Deleting a record that is still in use returns `409 Conflict`, for example a bike with rentals, a category with bikes or a rental with a payment. The web interface retires records instead of deleting them: bikes go to Maintenance and rentals end as Completed.
+Deleting a record that can't be deleted returns `409 Conflict`, for example a bike that isn't Available or has rentals, a category with bikes, or a rental with a payment. In the web interface, an Available bike with no rentals can be deleted from its Update Bike drawer, after a confirmation. Other records are retired instead of deleted: bikes with rentals go to Maintenance, and rentals end as Completed.
 
 ## Project structure
 

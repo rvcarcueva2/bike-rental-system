@@ -6,6 +6,8 @@ export default function ConfirmDialog({
     description,
     children,
     confirmLabel = "Confirm",
+    // "danger" makes the confirm button red, for actions that can't be undone.
+    tone = "default",
     cancelLabel = "Cancel",
     onConfirm,
     onCancel,
@@ -84,7 +86,11 @@ export default function ConfirmDialog({
                         ref={confirmRef}
                         type="button"
                         onClick={() => onConfirm?.()}
-                        className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg bg-blue-500 px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-blue-600 focus:ring-2 focus:ring-blue-500/30 focus:outline-none"
+                        className={`inline-flex h-10 min-w-[120px] items-center justify-center rounded-lg px-5 text-sm font-medium text-white shadow-xs transition-colors focus:ring-2 focus:outline-none ${
+                            tone === "danger"
+                                ? "bg-red-600 hover:bg-red-700 focus:ring-red-600/30"
+                                : "bg-blue-500 hover:bg-blue-600 focus:ring-blue-500/30"
+                        }`}
                     >
                         {confirmLabel}
                     </button>

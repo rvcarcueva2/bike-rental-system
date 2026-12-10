@@ -77,6 +77,7 @@ export const bikesApi = {
     list: (params = {}) => request("GET", `/bikes${query(params)}`),
     create: (bike) => request("POST", "/bikes", bike),
     update: (id, bike) => request("PUT", `/bikes/${id}`, bike),
+    remove: (id) => request("DELETE", `/bikes/${id}`),
 };
 
 export const rentalsApi = {

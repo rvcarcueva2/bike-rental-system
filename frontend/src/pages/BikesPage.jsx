@@ -69,6 +69,11 @@ export default function BikesPage() {
         return saved;
     };
 
+    const handleDeleteBike = async (bike) => {
+        await bikesApi.remove(bike.id);
+        refresh();
+    };
+
     const categoryOptions = useMemo(
         () => [
             {value: "ALL", label: "All Categories"},
@@ -204,6 +209,7 @@ export default function BikesPage() {
                         bike={selectedBikeForEdit}
                         onClose={() => setSelectedBikeForEdit(null)}
                         onUpdateBike={handleUpdateBike}
+                        onDeleteBike={handleDeleteBike}
                         categories={categories}
                     />
                 </div>
